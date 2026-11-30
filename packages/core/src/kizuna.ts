@@ -1,3 +1,4 @@
+import type { EmbeddingsConfig } from './embeddings.js';
 import type { z } from 'zod';
 import { createGroupRoutes, type GroupRoutes } from './group-routes.js';
 import { addCodedIssue, type RegisteredIssue } from './coded-issue.js';
@@ -24,6 +25,7 @@ import type {
     ConfiguredAdapterContext,
     ConfiguredAdapterValue,
     ConfiguredCodes,
+    ConfiguredEmbeddings,
     ConfiguredGuardSchema,
     ConfiguredIdentities,
     ConfiguredJobs,
@@ -194,6 +196,20 @@ export interface K<Spec extends KizunaSpec = KizunaSpec> {
     jobs<const J extends AuthoredJobs, const Name extends IdentityNamesOf<Spec>>(identity: Name, definitions: J): CompiledJobs<J, Name>;
     jobs<const J extends AuthoredJobs>(definitions: J): CompiledJobs<J, undefined>;
     /**
+     * Declare search by meaning and keyword, by key. Handlers reach each key as `embeddings.<key>`.
+     *
+     * @example
+     * export const embeddings = k.embeddings({
+     *     content: {
+     *         store: pgvectorStore({
+     *             pool,
+     *         }),
+     *         embedder,
+     *     },
+     * });
+     */
+    embeddings<const Declared extends Record<string, EmbeddingsConfig>>(declared: Declared): Declared;
+    /**
      * Declare an identity and the guard that authenticates it. The builder you
      * pick is the authentication mechanism, and `guard` receives the credential
      * it extracts.
@@ -302,16 +318,17 @@ type SpecOf<Config> = {
 export type HandlerContextFor<Spec extends KizunaSpec, Definition> = AuthContextOf<Definition, Spec['identities']> &
     ConfiguredRequestContext<Spec['config']> &
     ConfiguredJobs<Spec['config']> &
+    ConfiguredEmbeddings<Spec['config']> &
     ConfiguredPlugins<Spec['config']> &
     ConfiguredAdapterContext<Spec['config']>;
 
 /**
  * What every job's handler receives beyond its input, typed: the installed
- * plugins' exports. `jobs` reaches it at runtime too, but stays untyped here,
+ * plugins' exports and `embeddings`. `jobs` reaches it at runtime too, but stays untyped here,
  * since the generated `Config` holds `typeof jobs` and a job typed from it would
  * depend on itself.
  */
-export type JobHandlerContextFor<Spec extends KizunaSpec> = ConfiguredPlugins<Spec['config']>;
+export type JobHandlerContextFor<Spec extends KizunaSpec> = ConfiguredPlugins<Spec['config']> & ConfiguredEmbeddings<Spec['config']>;
 
 const createSurface = <Config>(): K<SpecOf<Config>> => {
     type Spec = SpecOf<Config>;
@@ -327,6 +344,8 @@ const createSurface = <Config>(): K<SpecOf<Config>> => {
         routes: createGroupRoutes() as K<Spec>['routes'],
         job: createJob as K<Spec>['job'],
         jobs,
+        embeddings: (<const Declared extends Record<string, EmbeddingsConfig>>(declared: Declared): Declared =>
+            declared) as K<Spec>['embeddings'],
         identity: identityFactories as unknown as K<Spec>['identity'],
         requestContext: ((config: never) =>
             createRequestContextBuilder(createRequestContext(config))) as unknown as K<Spec>['requestContext'],
@@ -374,6 +393,7 @@ export class Kizuna<Config extends KizunaConfigShape = Record<string, never>> im
     declare readonly routes: K<SpecOf<Config>>['routes'];
     declare readonly job: K<SpecOf<Config>>['job'];
     declare readonly jobs: K<SpecOf<Config>>['jobs'];
+    declare readonly embeddings: K<SpecOf<Config>>['embeddings'];
     declare readonly identity: K<SpecOf<Config>>['identity'];
     declare readonly requestContext: K<SpecOf<Config>>['requestContext'];
     declare readonly issue: K<SpecOf<Config>>['issue'];

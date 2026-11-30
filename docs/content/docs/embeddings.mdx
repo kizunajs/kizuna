@@ -1,0 +1,407 @@
+---
+title: Embeddings
+description: Search your content by keyword and by meaning, and give an AI the passages it answers from.
+---
+
+<AlphaNotice>
+
+Embeddings are new and still settling. Their options and the shape of a result may change while v2 is in beta, so pin your version if you depend on them.
+
+</AlphaNotice>
+
+`embeddings` finds your content by keyword and by meaning. Any route or job can find the passages that answer a question, and your route or Claude writes the answer from them.
+
+```ts
+const matches = await embeddings.content.search({
+    query: 'When do the doors open?',
+});
+```
+
+## How it finds things
+
+An embedding is a list of numbers that captures what a text means. Texts that mean the same thing get similar numbers, even with no words in common and in different languages. Kizuna also runs an ordinary keyword search, which is better at exact names and codes, and merges the two.
+
+| Someone asks           | The text says                    | Found by                  |
+| ---------------------- | -------------------------------- | ------------------------- |
+| Can I bring my dog?    | Pets are welcome at every venue. | Meaning                   |
+| Kan jeg ta med hunden? | Pets are welcome at every venue. | Meaning, across languages |
+| KZ-2041                | Ticket KZ-2041 is sold out.      | Keyword                   |
+
+Search returns the closest few entries. Kizuna keeps the index and searches it. Your app decides what goes in, when, and who may see a match.
+
+<Steps>
+
+<Step>
+
+## Choose a store
+
+`@kizunajs/pgvector` keeps the index in your Postgres database. See [pgvector](/docs/pgvector).
+
+<InstallTabs packageName="@kizunajs/pgvector pg" />
+
+</Step>
+
+<Step>
+
+## Write an embedder
+
+An embedder calls your model:
+
+```ts title="src/embedder.ts"
+import type { Embedder } from 'kizunajs';
+
+export const embedder: Embedder = {
+    model: 'voyage-4',
+    dimensions: 1024,
+    embed: async (values, kind) => {
+        const response = await fetch('https://api.voyageai.com/v1/embeddings', {
+            method: 'POST',
+            headers: {
+                authorization: `Bearer ${process.env.VOYAGE_API_KEY}`,
+                'content-type': 'application/json',
+            },
+            body: JSON.stringify({
+                model: 'voyage-4',
+                input: values,
+                input_type: kind,
+            }),
+        });
+        const { data } = await response.json();
+        return data.map((item: { embedding: number[] }) => item.embedding);
+    },
+};
+```
+
+`kind` is `'document'` when adding and `'query'` when searching. Without an embedder, search is by keyword only.
+
+</Step>
+
+<Step>
+
+## Declare your embeddings
+
+```ts title="src/embeddings.ts"
+export const embeddings = k.embeddings({
+    content: {
+        store: pgvectorStore({
+            pool,
+        }),
+        embedder,
+    },
+});
+```
+
+Name them on your config, like `jobs`, and every handler receives them as `embeddings.content`:
+
+```ts title="kizuna.config.ts"
+export default defineConfig({
+    routes,
+    jobs,
+    embeddings,
+});
+```
+
+</Step>
+
+<Step>
+
+## Add entries from a job
+
+Queue a job with the event's id after every change. It reads the event, then adds or deletes it:
+
+```ts title="src/jobs.ts"
+indexEvent: k
+    .job({
+        input: z.object({
+            eventId: z.string(),
+        }),
+    })
+    .handler(async ({ input, embeddings }) => {
+        const event = await db.events.findById(input.eventId);
+        if (!event || event.cancelled) {
+            await embeddings.content.delete({
+                namespace: 'events',
+                key: input.eventId,
+                revision: event?.revision,
+            });
+            return;
+        }
+        await embeddings.content.add({
+            namespace: 'events',
+            key: event.id,
+            revision: event.revision,
+            title: event.title,
+            text: event.description,
+        });
+    }),
+```
+
+</Step>
+
+<Step>
+
+## Search from a route
+
+A search gives you the ids of the events that matched. Load them from your own database, with the same checks your get route makes:
+
+```ts title="src/routes/events.ts"
+search: k
+    .route({
+        method: 'GET',
+        path: '/events/search',
+        auth: {
+            identity: 'member',
+            requires: {
+                event: ['read'],
+            },
+        },
+        summary: 'Find the events that answer a question',
+        query: z.object({
+            q: z.string().min(1),
+        }),
+        responses: {
+            200: z.object({
+                results: z.array(EventSchema),
+            }),
+        },
+        tool: true,
+    })
+    .handler(async ({ query, auth, embeddings }) => {
+        const matches = await embeddings.content.search({
+            query: query.q,
+            namespaces: ['events'],
+        });
+        const found = await db.query.events.findMany({
+            where: and(
+                inArray(
+                    events.id,
+                    matches.map((match) => match.key)
+                ),
+                eq(events.workspaceId, auth.member.workspaceId)
+            ),
+        });
+        return {
+            status: 200,
+            body: {
+                results: matches.flatMap((match) => found.filter((event) => event.id === match.key)),
+            },
+        };
+    }),
+```
+
+The last line keeps the order the search ranked them in. With `tool: true` and [MCP](/docs/mcp) on, Claude can search too, through the same route.
+
+</Step>
+
+</Steps>
+
+## Adding content
+
+An entry is anything you want to find. `namespace` groups it with its kind, and `key` is its id in your data.
+
+`add` replaces what the entry held, and returns `written`, `unchanged` (nothing to do) or `stale` (the index has a newer revision). Only text that changed is sent to your model.
+
+### Text and sections
+
+Pass plain text as `text`, or text under headings as `sections`:
+
+```ts
+sections: [
+    {
+        heading: 'Tickets',
+        text: 'Tickets go on sale in May.',
+    },
+],
+```
+
+Content is split into chunks of up to 1,200 characters, keeping paragraphs whole while they fit. Each chunk keeps its heading, and the title and headings count extra in keyword search.
+
+### Files
+
+Extract the text, then add it. For a PDF, [unpdf](https://github.com/unjs/unpdf) works on any server:
+
+```ts
+const { text } = await extractText(await getDocumentProxy(bytes), {
+    mergePages: true,
+});
+```
+
+### Fields
+
+Declare fields to filter on, each with a kind, and pass their values to `add`:
+
+```ts
+fields: {
+    venue: 'text',
+    tags: 'texts',
+    price: 'number',
+    free: 'boolean',
+},
+```
+
+| Kind        | Value      | Filter in `where`                                                     |
+| ----------- | ---------- | --------------------------------------------------------------------- |
+| `'text'`    | `string`   | `'oslo'`, or `{ in: ['oslo', 'bergen'] }`                             |
+| `'texts'`   | `string[]` | `{ contains: 'outdoor' }`, or `{ containsAny: ['outdoor', 'music'] }` |
+| `'number'`  | `number`   | `250`, or any of `{ gt, gte, lt, lte }`                               |
+| `'boolean'` | `boolean`  | `true` or `false`                                                     |
+
+An undeclared field or a value of the wrong kind throws. Fields are copied into the index, so keep to small values you filter on, like a venue or a tenant. Lists of users, links and anything you only show go stale.
+
+### Languages and chunks
+
+Give an entry its `locale` to search it with that language's word forms. See [pgvector](/docs/pgvector#languages).
+
+Change the chunk size with `chunkSize`, or split content yourself with `chunk`, which returns sections.
+
+## Searching
+
+```ts
+const matches = await embeddings.content.search({
+    query: 'Outdoor concerts this summer',
+    namespaces: ['events'],
+    locale: 'en',
+    where: {
+        venue: 'oslo',
+    },
+    limit: 5,
+});
+```
+
+`limit` is 10 by default and up to 100. Filters apply before ranking, so a narrow filter still fills the page. Each match has its entry's key, title, fields, a `score` that only orders this search, and up to three chunks:
+
+```ts
+{
+    namespace: 'events',
+    key: '42',
+    title: 'Summer concert',
+    revision: 7,
+    fields: {
+        venue: 'oslo',
+    },
+    score: 0.0325,
+    chunks: [
+        {
+            position: 1,
+            heading: 'About',
+            text: 'An open-air concert in the park.',
+        },
+    ],
+}
+```
+
+### Permissions
+
+A search gives you the ids of the entries that matched. Load them from your own database with the same checks your get route makes, and return the records you loaded. The text the index holds skips those checks.
+
+```ts
+const matches = await embeddings.content.search({
+    query: query.q,
+    namespaces: ['events'],
+});
+
+const found = await db.query.events.findMany({
+    where: and(
+        inArray(
+            events.id,
+            matches.map((match) => match.key)
+        ),
+        eq(events.workspaceId, auth.member.workspaceId),
+        or(eq(events.visibility, 'workspace'), eq(events.organizerId, auth.member.userId))
+    ),
+});
+```
+
+A member gets the events in their own workspace, and a private event only when they organize it. Everything else the search found is left out.
+
+### Answering with Claude
+
+Load the events as the search route does, then pass them as search results, and Claude answers with citations:
+
+```ts
+const response = await anthropic.messages.create({
+    model: 'claude-opus-5-5',
+    max_tokens: 16000,
+    messages: [
+        {
+            role: 'user',
+            content: [
+                ...found.map((event) => ({
+                    type: 'search_result' as const,
+                    source: `${baseUrl}/events/${event.id}`,
+                    title: event.title,
+                    content: matches
+                        .filter((match) => match.key === event.id)
+                        .flatMap((match) => match.chunks)
+                        .map((chunk) => ({
+                            type: 'text' as const,
+                            text: chunk.text,
+                        })),
+                    citations: {
+                        enabled: true,
+                    },
+                })),
+                {
+                    type: 'text',
+                    text: question,
+                },
+            ],
+        },
+    ],
+});
+```
+
+## Keeping it correct
+
+The index is a copy, so it can fall behind. Loading each match from your own data keeps what you show correct, and these keep the index itself correct:
+
+- **Revisions.** Pass the record's revision to `add` and `delete`. An older add returns `stale` and changes nothing.
+- **Delete markers.** A `delete` with a revision remembers it, so a slow job cannot add the entry back.
+- **Hide at once.** When something is deleted or made private, call `delete` right after the write, and queue the job too.
+
+### A repair job
+
+Run a job each night that compares `entries` with your data, queues what differs, and calls `prune` to clear old delete markers. The same job fills the index the first time:
+
+```ts
+for await (const entry of embeddings.content.entries({
+    namespace: 'events',
+})) {
+    // compare entry.key and entry.revision with your data
+}
+
+await embeddings.content.prune({
+    deletedBefore: oneWeekAgo,
+});
+```
+
+### Changing models
+
+Change `model`, and each entry is embedded again when the repair job adds it. A model with another size of embedding needs its own key and table: fill it, switch your searches over, then drop the old one.
+
+### More than one key
+
+Add a key for content that needs another model or its own index. Two keys on one database each need a `table`:
+
+```ts
+helpPages: {
+    store: pgvectorStore({
+        pool,
+        table: 'kizuna_help_embeddings',
+    }),
+    embedder,
+},
+```
+
+## Embedders
+
+```ts
+interface Embedder {
+    model: string;
+    dimensions: number;
+    maxBatchSize?: number;
+    embed: (values: string[], kind: 'document' | 'query') => Promise<number[][]>;
+}
+```
+
+`maxBatchSize` is the most texts per call, 96 by default. An embedder that throws fails the `add`, so its job retries.

@@ -28,6 +28,7 @@ import {
     subUserInput,
     userInput,
     pluginInput,
+    embeddingsInput,
     streamInput,
     streamGate,
     streamedEventsText,
@@ -1351,6 +1352,23 @@ export const testAdapterFeatures = <Api>(adapter: AdapterUnderTest<Api>): void =
                     id: '1',
                 });
             });
+        },
+        'embeddings.reachHandlers': async () => {
+            await using(
+                {
+                    input: embeddingsInput,
+                },
+                async (mounted) => {
+                    const response = await mounted.request({
+                        method: 'GET',
+                        path: '/events/search?q=doors',
+                    });
+                    expect(response.status).toBe(200);
+                    expect(response.body).toEqual({
+                        keys: ['1'],
+                    });
+                }
+            );
         },
         'plugins.routesServed': async () => {
             await usingPlugins(async (mounted) => {

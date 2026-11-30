@@ -46,6 +46,7 @@ const CONFIG_KEYS: Record<keyof KizunaConfigShape, true> = {
     requestContext: true,
     validation: true,
     jobs: true,
+    embeddings: true,
     plugins: true,
 };
 

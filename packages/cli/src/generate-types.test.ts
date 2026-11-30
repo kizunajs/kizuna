@@ -92,6 +92,19 @@ export default defineConfig({
         expect(types).toContain('plugins: [ReturnType<typeof mcpPlugin>, ReturnType<typeof openApiPlugin>];');
     });
 
+    it('writes embeddings as the declaration it names, like jobs', () => {
+        const types = generateConfigTypes(`
+import { defineConfig } from 'kizunajs';
+import { embeddings } from './src/embeddings';
+
+export default defineConfig({
+    embeddings,
+});
+`);
+        expect(types).toContain("import type { embeddings } from './src/embeddings';");
+        expect(types).toContain('    embeddings: typeof embeddings;');
+    });
+
     it('writes one plugin per line when the tuple would run past the print width', () => {
         const types = generateConfigTypes(`
 import { defineConfig } from 'kizunajs';

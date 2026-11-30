@@ -22,6 +22,7 @@ import {
     type JobsMeta,
     pluginRoutesOf,
     pluginExportsOf,
+    embeddingsOf,
     pluginRouterOf,
     defineAdapter,
     jobRoutes,
@@ -156,6 +157,7 @@ export function mountHono<E extends Env = Env>(api: HonoApi, app: Hono<E>, optio
     const pluginExports = pluginExportsOf(api);
     const jobsMeta = api[JOBS_META] as JobsMeta | undefined;
     const jobRunner = jobRunnerFrom(jobsMeta);
+    const embeddings = embeddingsOf(api);
     const configBodyLimit = api[BODY_LIMIT_META] as number | undefined;
     const configNestingLimit = api[NESTING_LIMIT_META] as number | undefined;
     const mountRoute = (
@@ -223,6 +225,7 @@ export function mountHono<E extends Env = Env>(api: HonoApi, app: Hono<E>, optio
                 requestContext,
                 pluginExports,
                 jobs: jobRunner,
+                embeddings,
                 responseValidation: options?.responseValidation,
             });
         };

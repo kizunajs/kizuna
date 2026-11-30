@@ -31,11 +31,12 @@ import {
     type Adapter,
     pluginRoutesOf,
     pluginExportsOf,
+    embeddingsOf,
     pluginRouterOf,
     isMethodOverride,
     METHOD_OVERRIDE_HEADER,
 } from 'kizunajs/adapter';
-import type { SecurityScheme } from 'kizunajs';
+import type { EmbeddingsByKey, SecurityScheme } from 'kizunajs';
 import { after, NextRequest, NextResponse } from 'next/server';
 
 export { NextRequest, NextResponse } from 'next/server';
@@ -129,7 +130,8 @@ export const handleNextRequest = async <T extends Routes>(
     pluginExports?: Record<string, unknown>,
     jobs?: MountedJobs,
     configBodyLimit?: number,
-    configNestingLimit?: number
+    configNestingLimit?: number,
+    embeddings?: EmbeddingsByKey
 ): Promise<NextResponse> => {
     const url = new URL(request.url);
 
@@ -205,6 +207,7 @@ export const handleNextRequest = async <T extends Routes>(
                 requestContext,
                 pluginExports,
                 jobs: jobs.runner,
+                embeddings,
                 responseValidation: options?.responseValidation,
             });
         }
@@ -258,6 +261,7 @@ export const handleNextRequest = async <T extends Routes>(
                 schemes,
                 requestContext,
                 jobs: jobs?.runner,
+                embeddings,
                 responseValidation: options?.responseValidation,
             });
         }
@@ -288,6 +292,7 @@ export const handleNextRequest = async <T extends Routes>(
         requestContext,
         pluginExports,
         jobs: jobs?.runner,
+        embeddings,
         basePath: options?.basePath,
         responseValidation: options?.responseValidation,
     });
@@ -351,6 +356,7 @@ export function mountNext(api: NextApiWithRouter, options?: NextHandlerOptions):
         responseValidation: options?.responseValidation,
     };
     const pluginExports = pluginExportsOf(api);
+    const embeddings = embeddingsOf(api);
     const pluginRoutes = pluginRoutesOf(api);
     const pluginRouter = pluginRouterOf(api) as CoreRouter<Routes, NextHandlerContext>;
 
@@ -380,7 +386,8 @@ export function mountNext(api: NextApiWithRouter, options?: NextHandlerOptions):
                     pluginExports,
                     undefined,
                     configBodyLimit,
-                    configNestingLimit
+                    configNestingLimit,
+                    embeddings
                 );
             }
         }
@@ -396,7 +403,8 @@ export function mountNext(api: NextApiWithRouter, options?: NextHandlerOptions):
             pluginExports,
             mountedJobs,
             configBodyLimit,
-            configNestingLimit
+            configNestingLimit,
+            embeddings
         );
     };
     return {

@@ -120,7 +120,8 @@
     "!src/**/*.test.ts",
     "!src/**/*.test-d.ts",
     "!src/**/*.fixture.ts",
-    "!src/adapter-testing"
+    "!src/adapter-testing",
+    "!src/embeddings-testing"
   ],
   "publishConfig": {
     "access": "public"

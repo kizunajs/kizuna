@@ -1,0 +1,135 @@
+---
+title: pgvector
+description: Keep embeddings in your own Postgres database, searched by keyword and by meaning.
+---
+
+<AlphaNotice>
+
+The pgvector store is new and still settling. Its options and tables may change while v2 is in beta, so pin your version if you depend on them.
+
+</AlphaNotice>
+
+`@kizunajs/pgvector` keeps the chunks of your [embeddings](/docs/embeddings) in your Postgres database. It searches them by keyword with Postgres's full-text search and by meaning with the [pgvector](https://github.com/pgvector/pgvector) extension. It works on Supabase, Neon, Amazon RDS, any other Postgres, and PGlite in tests.
+
+<InstallTabs packageName="@kizunajs/pgvector pg" />
+
+<Steps>
+
+<Step>
+
+## Turn on pgvector
+
+The store needs pgvector 0.8 or newer when it has an embedder. On Supabase, turn on `vector` under Database, Extensions. Anywhere else, run:
+
+```sql
+create extension vector;
+```
+
+Without an embedder, search is by keyword only.
+
+</Step>
+
+<Step>
+
+## Name the store on a key
+
+```ts title="src/embeddings.ts"
+import pg from 'pg';
+import { pgvectorStore } from '@kizunajs/pgvector';
+import { k } from './k';
+
+const pool = new pg.Pool({
+    connectionString: process.env.DATABASE_URL,
+});
+
+export const embeddings = k.embeddings({
+    content: {
+        store: pgvectorStore({
+            pool,
+        }),
+        embedder,
+    },
+});
+```
+
+The store creates its tables and indexes the first time it is used.
+
+</Step>
+
+</Steps>
+
+## Options
+
+| Option       | Does                                                                                      |
+| ------------ | ----------------------------------------------------------------------------------------- |
+| `pool`       | The connection: a node-postgres `Pool` or a PGlite database                               |
+| `table`      | The table chunks are kept in, `kizuna_embeddings` by default                              |
+| `textSearch` | The text search configuration for a locale, where the built-in choice is wrong or missing |
+
+Writes run in short transactions, so `pool` has to be one that opens them. A node-postgres `Pool` and PGlite both do. With Drizzle, pass the client it wraps, like `db.$client`.
+
+Two keys on one database need different tables. Kizuna refuses to start when two keys would share one.
+
+## Tables
+
+The store keeps two tables. With the default `table`:
+
+| Table                       | Holds                                                                                           |
+| --------------------------- | ----------------------------------------------------------------------------------------------- |
+| `kizuna_embeddings_entries` | One row per entry and locale: its title, revision, a hash of its content, and its delete marker |
+| `kizuna_embeddings`         | One row per chunk: its text, heading, fields, word forms and embedding                          |
+
+Chunks belong to their entry, and are deleted with it. Neither table holds a link or anything else you only show, so nothing in them goes stale when a link or a host changes.
+
+It creates these indexes:
+
+- a full-text index for keyword search
+- an index on fields, for `where` on text, lists and true or false
+- one index for each declared number and date field
+- an HNSW index on the embeddings, for search by meaning
+
+## Languages
+
+Each chunk is searched with its entry's language, so `billett` finds `billettene`. Postgres knows the word forms of these languages:
+
+Arabic, Armenian, Basque, Catalan, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hindi, Hungarian, Indonesian, Irish, Italian, Lithuanian, Nepali, Norwegian, Portuguese, Romanian, Russian, Serbian, Spanish, Swedish, Tamil, Turkish and Yiddish.
+
+A locale outside that list matches whole words. To see the configurations your database has, run:
+
+```sql
+select cfgname from pg_ts_config;
+```
+
+To search a language your own way, create a text search configuration in your database and name it for the locale. This one copies Norwegian and English, and also ignores accents, so `kafe` finds `kafé`:
+
+```sql
+create extension unaccent;
+
+create text search configuration norwegian_unaccent (copy = norwegian);
+alter text search configuration norwegian_unaccent
+    alter mapping for hword, hword_part, word with unaccent, norwegian_stem;
+
+create text search configuration english_unaccent (copy = english);
+alter text search configuration english_unaccent
+    alter mapping for hword, hword_part, word with unaccent, english_stem;
+```
+
+```ts
+pgvectorStore({
+    pool,
+    textSearch: {
+        nb: 'norwegian_unaccent',
+        en: 'english_unaccent',
+    },
+});
+```
+
+The store checks that every configuration you name exists before its first use. Search by meaning works across languages either way.
+
+## Embedding sizes
+
+pgvector indexes embeddings of up to 4,000 numbers, which fits every common model. The size is fixed when the table is created. To move to a model with another size, give the new key a table of its own. See [Changing models](/docs/embeddings#changing-models).
+
+## Filtered search
+
+Postgres filters a search by meaning after it reads the nearest chunks from its index. With a narrow filter, a plain query would return only a few matches. The store turns on pgvector's iterative scans for every search, so the index keeps reading until enough chunks pass your filters.

@@ -22,6 +22,7 @@ import {
     type JobsMeta,
     pluginRoutesOf,
     pluginExportsOf,
+    embeddingsOf,
     pluginRouterOf,
     defineAdapter,
     renderJsonResult,
@@ -320,6 +321,7 @@ export function mountExpress(api: ExpressApi, app: AppLike, options?: ExpressOpt
     const configBodyLimit = api[BODY_LIMIT_META] as number | undefined;
     const configNestingLimit = api[NESTING_LIMIT_META] as number | undefined;
     const jobRunner = jobRunnerFrom(jobsMeta);
+    const embeddings = embeddingsOf(api);
     const expressRouter = createExpressRouter();
 
     const mountRoute = (
@@ -398,6 +400,7 @@ export function mountExpress(api: ExpressApi, app: AppLike, options?: ExpressOpt
                     requestContext,
                     pluginExports,
                     jobs: jobRunner,
+                    embeddings,
                     responseValidation: options?.responseValidation,
                 });
             }

@@ -194,6 +194,9 @@ export const ADAPTER_FEATURES = {
     'cache.etagMismatchSendsBody': {
         summary: 'A non-matching `If-None-Match` answers `200` with the body.',
     },
+    'embeddings.reachHandlers': {
+        summary: 'Each key `k.embeddings` declares reaches every route handler as `embeddings.<key>`.',
+    },
     'plugins.routesServed': {
         summary: 'A plugin route is served by `api.mount`, in the same pipeline as the contract’s own.',
     },

@@ -2,7 +2,16 @@ import { HANDLER } from './types.js';
 import { pluginExportsOf } from './plugin-server.js';
 import type { z } from 'zod';
 import type { ApiDefinition } from './api-definition.js';
-import { assembleApi, routerFromRoutes, warnUnsupportedJobOptions, JOBS_META, type ApiParts, type ApiWithRouter } from './adapter.js';
+import {
+    assembleApi,
+    routerFromRoutes,
+    warnUnsupportedJobOptions,
+    EMBEDDINGS_META,
+    JOBS_META,
+    type ApiParts,
+    type ApiWithRouter,
+} from './adapter.js';
+import type { EmbeddingsByKey } from './embeddings.js';
 import type { AnyAdapter, MountArgsOf, MountedOf } from './adapter.js';
 import type { Jobs, JobsConfig } from './jobs.js';
 import type { JobTransport } from './job-transport.js';
@@ -52,6 +61,10 @@ export interface ApiImplementations {
      */
     jobTransport?: JobTransport;
     onJobError?: JobErrorHandler;
+    /**
+     * What every handler receives as `embeddings`.
+     */
+    embeddings?: EmbeddingsByKey;
 }
 
 export interface BuildApiConfig {
@@ -112,8 +125,10 @@ export const buildApi = (
                   transport: implementations.jobTransport,
                   onError: implementations.onJobError,
                   plugins: pluginExportsOf(assembled),
+                  embeddings: implementations.embeddings,
               }
             : undefined,
+        [EMBEDDINGS_META]: implementations.embeddings,
     }) as Record<string, unknown>;
 
     api.mount = (...args: unknown[]) => {

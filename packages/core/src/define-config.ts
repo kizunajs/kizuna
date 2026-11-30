@@ -24,6 +24,7 @@ import { RESOLVER } from './request-context-builder.js';
 import { buildApi, type Api } from './api.js';
 import type { ConfigTypes, DiffSettings, GeneratedFile } from './config.js';
 import { assertConfigExtensions } from './config-extension.js';
+import { createEmbeddings, type EmbeddingsConfig } from './embeddings.js';
 
 /**
  * Kizuna sends the guard body itself when a route's `requires` turns a caller
@@ -197,6 +198,10 @@ export type KizunaConfigInput<
      */
     routes?: R;
     jobs?: J;
+    /**
+     * What `k.embeddings` returned.
+     */
+    embeddings?: Record<string, EmbeddingsConfig>;
     /**
      * The most bytes a request body may hold, on every route that sets no
      * `bodyLimit` of its own. A larger body is answered with
@@ -513,6 +518,13 @@ export const defineConfig = <
             requestContext: handlersOf(options.requestContext as Record<string, unknown> | undefined, RESOLVER),
             jobTransport: options.jobRunner?.transport || undefined,
             onJobError: options.jobRunner?.onError,
+            ...(options.embeddings === undefined
+                ? {}
+                : {
+                      embeddings: Object.fromEntries(
+                          Object.entries(options.embeddings).map(([key, declared]) => [key, createEmbeddings(declared, key)])
+                      ),
+                  }),
         },
         options.adapter
     ) as unknown as ConfiguredApi<R, J, P, Groups, Codes, Identities, RequestContext, GuardSchema, AdapterValue>;

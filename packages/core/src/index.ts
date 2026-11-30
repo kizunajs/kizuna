@@ -156,6 +156,36 @@ export {
     type JobWorkerContext,
 } from './job-transport.js';
 export {
+    chunksOf,
+    createEmbeddings,
+    type Embedder,
+    type Embeddings,
+    type EmbeddingsAddStatus,
+    type EmbeddingsByKey,
+    type EmbeddingsChunk,
+    type EmbeddingsConfig,
+    type EmbeddingsEntry,
+    type EmbeddingsEntryKey,
+    type EmbeddingsFieldKind,
+    type EmbeddingsFields,
+    type EmbeddingsFieldValues,
+    type EmbeddingsResult,
+    type EmbeddingsSearch,
+    type EmbeddingsSection,
+    type EmbeddingsWhere,
+} from './embeddings.js';
+export {
+    defineEmbeddingsStore,
+    memoryStore,
+    type EmbeddingsCondition,
+    type EmbeddingsStore,
+    type EmbeddingsStoreMatch,
+    type EmbeddingsStoreSearch,
+    type IndexedEntry,
+    type StoredChunk,
+    type StoredEntry,
+} from './embeddings-store.js';
+export {
     type JobSchedule,
     type ParsedCron,
     parseCron,

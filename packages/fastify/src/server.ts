@@ -23,6 +23,7 @@ import {
     type JobsMeta,
     pluginRoutesOf,
     pluginExportsOf,
+    embeddingsOf,
     pluginRouterOf,
     defineAdapter,
     renderJsonResult,
@@ -293,6 +294,7 @@ export const fastifyKizuna = fastifyPlugin(
         const configBodyLimit = api[BODY_LIMIT_META] as number | undefined;
         const configNestingLimit = api[NESTING_LIMIT_META] as number | undefined;
         const jobRunner = jobRunnerFrom(jobsMeta);
+        const embeddings = embeddingsOf(api);
         const mountRoute = (
             routeKey: string,
             route: RouteDefinition,
@@ -350,6 +352,7 @@ export const fastifyKizuna = fastifyPlugin(
                     requestContext,
                     pluginExports,
                     jobs: jobRunner,
+                    embeddings,
                     responseValidation: options?.responseValidation,
                 });
             };

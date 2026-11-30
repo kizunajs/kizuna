@@ -1,3 +1,4 @@
+import type { EmbeddingsByKey } from './embeddings.js';
 import { isCompiledJob, jobAt, toJobResponse, type CompiledJob, type JobHandlerReturn, type JobHandlers, type Jobs } from './jobs.js';
 import { ResponseError } from './response-error.js';
 import type { JobMessage, JobTransport } from './job-transport.js';
@@ -103,6 +104,10 @@ export interface JobRunnerOptions {
      * What each plugin exports, handed to every job handler as `plugins`.
      */
     plugins?: Record<string, unknown>;
+    /**
+     * What every job handler receives as `embeddings`.
+     */
+    embeddings?: EmbeddingsByKey;
 }
 
 /**
@@ -221,6 +226,11 @@ export const createJobRunner = <Jobs_ extends Jobs>(
                 },
                 jobs: tree,
                 plugins: options?.plugins ?? {},
+                ...(options?.embeddings
+                    ? {
+                          embeddings: options.embeddings,
+                      }
+                    : {}),
             })
         );
     };

@@ -1,3 +1,4 @@
+import type { Embeddings, EmbeddingsFields } from './embeddings.js';
 import type { AuthoredJobDefinition, JobHandlerReturn } from './jobs.js';
 import type { JobQueueOptions } from './job-runner.js';
 import type { AnyAdapter, HandlerContextOf } from './adapter.js';
@@ -36,6 +37,7 @@ export interface KizunaConfigShape {
         issueCodes?: string;
     };
     jobs?: unknown;
+    embeddings?: unknown;
     plugins?: unknown;
 }
 
@@ -85,6 +87,18 @@ export type ConfiguredGuardSchema<Config> = Config extends { auth: { guardSchema
 export type ConfiguredAdapterValue<Config> = Config extends { adapter: infer Adapter extends AnyAdapter } ? Adapter : undefined;
 
 export type ConfiguredJobs<Config> = Config extends { jobs: infer Tree } ? { jobs: JobsOfTree<Tree> } : {};
+/**
+ * The `embeddings` every handler receives.
+ */
+export type ConfiguredEmbeddings<Config> = Config extends { embeddings: infer Declared }
+    ? {
+          embeddings: {
+              readonly [Key in keyof Declared]: Embeddings<
+                  Declared[Key] extends { fields: infer Fields extends EmbeddingsFields } ? Fields : {}
+              >;
+          };
+      }
+    : {};
 export type ConfiguredPlugins<Config> = Config extends { plugins: infer Plugins extends PluginList }
     ? PluginArgs<PluginsBySlug<Plugins>>
     : {};

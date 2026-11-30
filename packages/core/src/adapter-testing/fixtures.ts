@@ -4,6 +4,8 @@ import { Kizuna } from '../kizuna.js';
 import { defineConfig } from '../define-config.js';
 import { rawResponse } from '../adapter.js';
 import { definePlugin, route } from '../plugin.js';
+import { memoryStore } from '../embeddings-store.js';
+import type { EmbeddingsByKey } from '../embeddings.js';
 
 interface Config {
     groups: typeof kGroups;
@@ -705,6 +707,51 @@ export const bodyLimitInput = {
 };
 
 export const bodyLimitContract = defineConfig(bodyLimitInput).api;
+
+const embeddingsRoutes = k.routes({
+    searchEvents: k
+        .route({
+            method: 'GET',
+            path: '/events/search',
+            query: z.object({
+                q: z.string(),
+            }),
+            responses: {
+                200: z.object({
+                    keys: z.array(z.string()),
+                }),
+            },
+        })
+        .handler((async ({ query, embeddings }: { query: { q: string }; embeddings: EmbeddingsByKey }) => {
+            await embeddings.content!.add({
+                namespace: 'events',
+                key: '1',
+                title: 'Summer concert',
+                text: 'Doors open at six.',
+            });
+            const results = await embeddings.content!.search({
+                query: query.q,
+            });
+            return {
+                status: 200,
+                body: {
+                    keys: results.map((result) => result.key),
+                },
+            };
+        }) as never),
+});
+
+export const embeddingsInput = {
+    ...config,
+    routes: [embeddingsRoutes],
+    embeddings: k.embeddings({
+        content: {
+            store: memoryStore(),
+        },
+    }),
+};
+
+export const embeddingsContract = defineConfig(embeddingsInput).api;
 
 /**
  * The work a `waitUntil` route hands off. It waits until a test releases it, so a test can see the response arrive first.

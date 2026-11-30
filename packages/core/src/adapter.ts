@@ -1,4 +1,5 @@
 import { HANDLER } from './types.js';
+import type { EmbeddingsByKey } from './embeddings.js';
 import { z } from 'zod';
 import type { ResponseDefinition, ResponseHeaders, RouteDefinition, Routes, Method } from './types.js';
 import type { SecurityScheme } from './security-scheme.js';
@@ -130,6 +131,13 @@ export const GUARD_SCHEMA_META: unique symbol = Symbol.for('kizuna.guardSchema')
 export const REQUEST_CONTEXT_META: unique symbol = Symbol.for('kizuna.request-context') as symbol as typeof REQUEST_CONTEXT_META;
 const CONTRACT_META: unique symbol = Symbol.for('kizuna.contract');
 export const JOBS_META: unique symbol = Symbol.for('kizuna.jobs') as symbol as typeof JOBS_META;
+export const EMBEDDINGS_META: unique symbol = Symbol.for('kizuna.embeddings') as symbol as typeof EMBEDDINGS_META;
+
+/**
+ * The api's `embeddings`, for the adapter to pass on.
+ */
+export const embeddingsOf = (api: unknown): EmbeddingsByKey | undefined =>
+    (api as Record<symbol, unknown>)[EMBEDDINGS_META] as EmbeddingsByKey | undefined;
 /**
  * The config's `bodyLimit`, which every route without its own takes.
  */
@@ -886,6 +894,10 @@ export interface HandleArgs<NativeRequest, HandlerContext, ResponseContext, TRou
      * `jobs`, so a route can run a job in process without an HTTP hop.
      */
     jobs?: JobRunner<Jobs>;
+    /**
+     * What every handler receives as `embeddings`.
+     */
+    embeddings?: EmbeddingsByKey;
     basePath?: string;
     responseValidation?: boolean;
 }
@@ -1283,6 +1295,7 @@ const runPipeline = async <NativeRequest, HandlerContext, ResponseContext>(
     contextResolvers: RequestContextMap<HandlerContext> | undefined,
     pluginExports: Record<string, unknown> | undefined,
     jobRunner: JobRunner<Jobs> | undefined,
+    embeddings: EmbeddingsByKey | undefined,
     basePath: string | undefined,
     responseValidation: boolean | undefined
 ): Promise<AdapterResult> => {
@@ -1301,6 +1314,7 @@ const runPipeline = async <NativeRequest, HandlerContext, ResponseContext>(
         contextResolvers,
         pluginExports,
         jobRunner,
+        embeddings,
         responseValidation
     );
     const { route } = resolution.resolved;
@@ -1319,6 +1333,7 @@ const routedPipeline = async <NativeRequest, HandlerContext, ResponseContext>(
     contextResolvers: RequestContextMap<HandlerContext> | undefined,
     pluginExports: Record<string, unknown> | undefined,
     jobRunner: JobRunner<Jobs> | undefined,
+    embeddings: EmbeddingsByKey | undefined,
     responseValidation: boolean | undefined
 ): Promise<AdapterResult> => {
     const { routeKey, route, params } = resolved;
@@ -1432,6 +1447,7 @@ const routedPipeline = async <NativeRequest, HandlerContext, ResponseContext>(
         contextResolvers,
         pluginExports,
         jobRunner,
+        embeddings,
         responseValidation,
         rawBody,
     });
@@ -1455,6 +1471,7 @@ interface Invocation<NativeRequest, HandlerContext, ResponseContext> {
     contextResolvers: RequestContextMap<HandlerContext> | undefined;
     pluginExports: Record<string, unknown> | undefined;
     jobRunner: JobRunner<Jobs> | undefined;
+    embeddings: EmbeddingsByKey | undefined;
     responseValidation: boolean | undefined;
 }
 
@@ -1533,6 +1550,7 @@ const invokeRoute = async <NativeRequest, HandlerContext, ResponseContext>(
         contextResolvers,
         pluginExports,
         jobRunner,
+        embeddings,
         responseValidation,
     } = invocation;
     const { routeKey, route, params } = resolved;
@@ -1648,6 +1666,7 @@ const invokeRoute = async <NativeRequest, HandlerContext, ResponseContext>(
                   }
                 : {}),
             ...(jobRunner ? { jobs: jobRunner } : {}),
+            ...(embeddings ? { embeddings } : {}),
             ...(hasRequestContext ? { requestContext } : {}),
             ...(Object.keys(securityContext).length > 0 ? { auth: securityContext } : {}),
             ...(pluginExports && Object.keys(pluginExports).length > 0 ? { plugins: pluginExports } : {}),
@@ -1715,6 +1734,7 @@ export const defineAdapter = <NativeRequest, NativeResponse, HandlerContext, Res
         requestContext,
         pluginExports,
         jobs,
+        embeddings,
         basePath,
         responseValidation,
     }) => {
@@ -1729,6 +1749,7 @@ export const defineAdapter = <NativeRequest, NativeResponse, HandlerContext, Res
             requestContext,
             pluginExports,
             jobs,
+            embeddings,
             basePath,
             responseValidation
         );
