@@ -1,5 +1,5 @@
 import { HANDLER } from './types.js';
-import { pluginExportsOf } from './plugin-server.js';
+import { pluginExportsOf, servedJobsOf } from './plugin-server.js';
 import type { z } from 'zod';
 import type { ApiDefinition } from './api-definition.js';
 import { assembleApi, routerFromRoutes, warnUnsupportedJobOptions, JOBS_META, type ApiParts, type ApiWithRouter } from './adapter.js';
@@ -93,7 +93,8 @@ export const buildApi = (
     implementations: ApiImplementations,
     adapter: AnyAdapter | undefined
 ): Record<string, unknown> => {
-    warnUnsupportedJobOptions(contract.jobs, implementations.jobTransport);
+    const jobs = servedJobsOf(contract);
+    warnUnsupportedJobOptions(jobs, implementations.jobTransport);
     const parts: ApiParts = {
         router: routerFromRoutes(contract.routes),
         guards: implementations.guards,
@@ -104,10 +105,10 @@ export const buildApi = (
     // At runtime the contract holds each plugin resolved, its options validated and `setup` run.
     const assembled = assembleApi(contract as unknown as Parameters<typeof assembleApi>[0], parts) as Record<string | symbol, unknown>;
     const api = Object.assign(assembled, contract, {
-        [JOBS_META]: contract.jobs
+        [JOBS_META]: jobs
             ? {
-                  jobs: contract.jobs,
-                  handlers: handlersFrom(contract.jobs as unknown as Record<string, unknown>),
+                  jobs,
+                  handlers: handlersFrom(jobs as unknown as Record<string, unknown>),
                   config: contract.jobsConfig,
                   transport: implementations.jobTransport,
                   onError: implementations.onJobError,

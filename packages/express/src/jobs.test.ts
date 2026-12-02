@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { Kizuna } from 'kizunajs';
 import { defineConfig } from 'kizunajs';
+import { definePlugin, job } from 'kizunajs/plugin';
 
 const sendDigestsRan = vi.fn();
 const reconcileRan = vi.fn();
@@ -470,5 +471,66 @@ describe('jobs on a long-running server', () => {
         const response = await request(buildClosedApp()).post('/users').send({ name: 'yesterday' });
         expect(response.status).toBe(201);
         await vi.waitFor(() => expect(reconcileRan).toHaveBeenCalledWith(9));
+    });
+});
+
+describe('plugin jobs', () => {
+    const sendDueRan = vi.fn();
+    const reminders = definePlugin({
+        slug: 'reminders',
+        setup: () => ({
+            jobs: {
+                sendDue: job({
+                    schedule: '* * * * *',
+                }).handler(() => {
+                    sendDueRan();
+                }),
+            },
+        }),
+    });
+
+    const buildPluginApp = () => {
+        const { api } = defineConfig({
+            ...config,
+            adapter: expressAdapter(),
+            routes: [],
+            jobRunner: {
+                mode: 'http',
+                identity: 'scheduler',
+                transport: false,
+            },
+            plugins: [reminders()],
+        });
+        const app = express();
+        app.use(express.json());
+        api.mount(app);
+        return app;
+    };
+
+    beforeEach(() => {
+        sendDueRan.mockClear();
+    });
+
+    it('runs a due plugin job on a tick', async () => {
+        const response = await tick(buildPluginApp());
+        expect(response.status).toBe(200);
+        expect(response.body.due).toEqual(['reminders.sendDue']);
+        expect(sendDueRan).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs a plugin job by its slug', async () => {
+        const response = await request(buildPluginApp()).post('/jobs/run').set('authorization', 'Bearer cron-secret').send({
+            job: 'reminders.sendDue',
+        });
+        expect(response.status).toBe(204);
+        expect(sendDueRan).toHaveBeenCalledTimes(1);
+    });
+
+    it('guards a plugin job with the runner identity', async () => {
+        const response = await request(buildPluginApp()).post('/jobs/run').send({
+            job: 'reminders.sendDue',
+        });
+        expect(response.status).toBe(401);
+        expect(sendDueRan).not.toHaveBeenCalled();
     });
 });

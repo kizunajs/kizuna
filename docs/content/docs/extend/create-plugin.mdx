@@ -11,7 +11,7 @@ The plugin API is new and still settling. `definePlugin` and the shape of what i
 
 Once you build more than one project with Kizuna, a lot of the code repeats: sending email, push notifications, checking which tenant a request belongs to. A plugin packages that code once, so every project can install it.
 
-A plugin hands your route and job handlers functions to call, and can bring routes of its own.
+A plugin hands your route and job handlers functions to call, and can bring routes and jobs of its own.
 
 ## Your first plugin
 
@@ -142,6 +142,7 @@ createUser: k
 | ------------ | --------------------------------------------------------------------------------------------- |
 | `exports`    | Functions every route and job handler reaches at `plugins.<name>`                             |
 | `routes`     | Routes an outside system calls, like a webhook                                                |
+| `jobs`       | Jobs the app's `jobRunner` runs, like a nightly cleanup                                       |
 | `generators` | Files `kizuna generate` writes, built with [`defineGenerator`](/docs/extend/create-generator) |
 
 Everything `setup` returns shares what it creates, so the Resend client is made once and used by all of it.
@@ -326,6 +327,32 @@ export const defineWebhookEvents = <Config = unknown>(handlers: Record<string, W
 ```
 
 The route's handler passes `jobs` and `plugins` on from its own arguments. [`@kizunajs/resend`](/docs/resend) does this for Resend's events.
+
+## Jobs
+
+A plugin with work to do on a schedule, like deleting expired sessions, brings jobs of its own. Declare them with `job` from `kizunajs/plugin`, the plugin's `k.job`, and return them from `setup`:
+
+```ts title="src/plugins/sessions/index.ts"
+import { cron } from 'kizunajs';
+import { definePlugin, job } from 'kizunajs/plugin';
+
+export const sessionsPlugin = definePlugin({
+    slug: 'sessions',
+    setup: () => ({
+        jobs: {
+            deleteExpired: job({
+                schedule: cron.daily('03:00'),
+            }).handler(async () => {
+                await sessions.deleteExpired();
+            }),
+        },
+    }),
+});
+```
+
+- **They run with the app's [`jobRunner`](/docs/jobs#name-them-on-your-config)**, beside its own jobs. An app that installs the plugin needs a `jobRunner`, even with no jobs of its own, and with `mode: 'http'` its `identity` guards them.
+- **They're named under the slug.** `/jobs/run` and the transport call this one `sessions.deleteExpired`. When an app job shares its name with the slug, `defineConfig` throws.
+- **The app's handlers don't see them.** They stay out of the `jobs` a handler receives and the generated `Config`. A plugin's job handler receives `input`, `throwError`, `jobs` and `plugins`, like the app's own.
 
 ## Slugs
 

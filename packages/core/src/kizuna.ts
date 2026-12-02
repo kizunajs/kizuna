@@ -320,7 +320,7 @@ const createSurface = <Config>(): K<SpecOf<Config>> => {
         route: createRoute as K<Spec>['route'],
         routes: createGroupRoutes() as K<Spec>['routes'],
         job: createJob as K<Spec>['job'],
-        jobs: buildJobs as K<Spec>['jobs'],
+        jobs: ((definitions: AuthoredJobs) => buildJobs(definitions)) as K<Spec>['jobs'],
         identity: identityFactories as unknown as K<Spec>['identity'],
         requestContext: ((config: never) =>
             createRequestContextBuilder(createRequestContext(config))) as unknown as K<Spec>['requestContext'],

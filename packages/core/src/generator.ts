@@ -4,13 +4,13 @@ import { parsePath } from './path-params.js';
 import type { Routes, RouteDefinition } from './types.js';
 import type { ApiDefinition } from './api-definition.js';
 import { isRouteDefinition } from './handler-pipeline.js';
-import { describeIssue, pluginRoutesOf } from './plugin-server.js';
+import { describeIssue, pluginRoutesOf, servedJobsOf } from './plugin-server.js';
 import { globalRegistrySchemas, readMetaDescription, readModelSchema } from './zod-internals.js';
 import type { GeneratedFile } from './config.js';
 import type { z } from 'zod';
 
 export type { Routes, RouteDefinition, GeneratedFile };
-export { flattenJobs, isCompiledJob, jobAt };
+export { flattenJobs, isCompiledJob, jobAt, servedJobsOf };
 export type { CompiledJob, FlattenedJob, Jobs };
 export { parsePath };
 

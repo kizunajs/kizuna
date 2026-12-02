@@ -361,9 +361,9 @@ export const isJobDefinition = (value: unknown): value is JobDefinition => {
 
 /**
  * Compile authored job definitions into {@link Jobs}, preserving nesting. Backs
- * `k.jobs`.
+ * `k.jobs`, and a plugin's jobs with its slug as `prefix`.
  */
-export const buildJobs = (definitions: AuthoredJobs): Jobs => {
+export const buildJobs = (definitions: AuthoredJobs, prefix = ''): Jobs => {
     const walk = (nodes: AuthoredJobs, prefix: string): Jobs => {
         const jobs: Jobs = {};
         for (const [name, node] of Object.entries(nodes)) {
@@ -386,7 +386,7 @@ export const buildJobs = (definitions: AuthoredJobs): Jobs => {
         return jobs;
     };
 
-    return walk(definitions, '');
+    return walk(definitions, prefix);
 };
 
 export interface FlattenedJob {

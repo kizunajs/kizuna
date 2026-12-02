@@ -135,4 +135,4 @@ export default defineConfig({
 });
 ```
 
-Their routes are served by `api.mount`, and reach the clients like your own unless they're marked `hidden`. See [Create a Plugin](/docs/extend/create-plugin).
+Their routes are served by `api.mount`, and reach the clients like your own unless they're marked `hidden`. Their jobs run with `jobRunner`, under the plugin's slug. See [Create a Plugin](/docs/extend/create-plugin).

@@ -1,4 +1,5 @@
 import { DEFAULT_JOBS_PATH, flattenJobs } from './jobs.js';
+import { servedJobsOf } from './plugin-server.js';
 import type { ApiDefinition } from './api-definition.js';
 
 export interface JobsDevRunnerOptions {
@@ -104,7 +105,7 @@ export const startJobsDevRunner = (contract: ApiDefinition, options: JobsDevRunn
     }, intervalMs);
     timer.unref?.();
 
-    const scheduled = flattenJobs(contract.jobs ?? {}).filter(({ job }) => job.schedule !== undefined).length;
+    const scheduled = flattenJobs(servedJobsOf(contract) ?? {}).filter(({ job }) => job.schedule !== undefined).length;
     logger.warn(
         `[kizuna/schedule] Dev runner ticking ${method} ${path} every ${intervalMs}ms for ${scheduled} scheduled job(s). ` +
             'Ticks are missed while the process is down.'
