@@ -161,11 +161,10 @@ const schemaNodesOf = (call: TSESTree.CallExpression): SchemaSite[] => {
         const config = call.arguments[0];
         if (config?.type !== 'ObjectExpression') return [];
         const schema = config.properties.find(
-            (property): property is TSESTree.Property =>
-                property.type === 'Property' && property.key.type === 'Identifier' && property.key.name === 'schema'
+            (property) => property.type === 'Property' && property.key.type === 'Identifier' && property.key.name === 'schema'
         );
         // A model is reachable from either direction, so it is read as a request.
-        return schema
+        return schema?.type === 'Property'
             ? [
                   {
                       node: schema.value,

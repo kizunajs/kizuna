@@ -60,8 +60,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@typescript-eslint/parser": "^8.72.1",
-    "@typescript-eslint/utils": "^8.72.1"
+    "@typescript-eslint/parser": "^8.74.0",
+    "@typescript-eslint/utils": "^8.74.0"
   },
   "peerDependencies": {
     "eslint": ">=9.0.0",

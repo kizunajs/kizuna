@@ -22,7 +22,7 @@
     "@kizunajs/resend": "workspace:*",
     "express": "catalog:",
     "kizunajs": "workspace:*",
-    "resend": "^6.37.0",
+    "resend": "^6.41.0",
     "zod": "catalog:"
   },
   "devDependencies": {

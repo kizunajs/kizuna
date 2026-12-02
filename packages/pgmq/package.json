@@ -63,7 +63,7 @@
     "kizunajs": "workspace:*"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.16",
+    "@electric-sql/pglite": "^0.5.17",
     "kizunajs": "workspace:*",
     "tsdown": "catalog:",
     "typescript": "catalog:",
