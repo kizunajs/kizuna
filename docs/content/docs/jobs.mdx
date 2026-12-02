@@ -494,6 +494,10 @@ if (process.env.NODE_ENV !== 'production') {
 
 <Callout type="warn">The dev runner ticks on an interval held in memory, so a tick while the process is down is missed silently.</Callout>
 
+## Jobs from plugins
+
+A plugin can bring jobs of its own, like one that deletes expired sessions every night. Your `jobRunner` runs them beside your jobs, named under the plugin's slug, like `sessions.deleteExpired`. The `jobs` your handlers receive leaves them out. See [Create a Plugin](/docs/extend/create-plugin#jobs).
+
 ## What Kizuna.js does not do
 
 Kizuna owns no database and no queue, so it does not:

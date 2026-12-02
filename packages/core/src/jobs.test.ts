@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { Kizuna } from './kizuna.js';
 import { defineConfig } from './define-config.js';
-import { isCompiledJob, isJobDefinition } from './jobs.js';
+import { flattenJobs, isCompiledJob, isJobDefinition } from './jobs.js';
 import { cron } from './schedule.js';
-import { definePlugin } from './plugin.js';
+import { definePlugin, job } from './plugin.js';
 import { JOBS_META, jobRoutes, jobRunnerFrom, jobFnAt, type JobsMeta } from './adapter.js';
 
 interface Config {
@@ -613,5 +613,133 @@ describe('job handlers and plugins', () => {
         });
 
         expect(received).toEqual(['Hello, Alice']);
+    });
+});
+
+describe('plugin jobs', () => {
+    let runs = 0;
+    const sessions = definePlugin({
+        slug: 'sessions',
+        setup: () => ({
+            jobs: {
+                deleteExpired: job({
+                    schedule: '0 3 * * *',
+                }).handler(() => {
+                    runs += 1;
+                }),
+            },
+        }),
+    });
+
+    const metaOf = (api: unknown): JobsMeta => (api as Record<typeof JOBS_META, JobsMeta>)[JOBS_META];
+
+    it('run under the plugin slug', async () => {
+        const { api } = defineConfig({
+            ...config,
+            routes: [],
+            jobRunner: {
+                mode: 'http',
+                identity: 'scheduler',
+                transport: false,
+            },
+            plugins: [sessions()],
+        });
+
+        await jobFnAt(jobRunnerFrom(metaOf(api)), 'sessions.deleteExpired')?.run();
+
+        expect(runs).toBe(1);
+    });
+
+    it('run beside the app jobs and stay out of them', () => {
+        const { api } = defineConfig({
+            ...config,
+            routes: [],
+            jobRunner: {
+                mode: 'http',
+                identity: 'scheduler',
+                transport: false,
+            },
+            jobs: k.jobs({
+                sendDigests: k.job({
+                    schedule: '0 5 * * *',
+                }),
+            }),
+            plugins: [sessions()],
+        });
+
+        expect(Object.keys(api.jobs ?? {})).toEqual(['sendDigests']);
+        expect(flattenJobs(metaOf(api).jobs).map(({ jobKey, job: compiled }) => [jobKey, compiled.schedule])).toEqual([
+            ['sendDigests', '0 5 * * *'],
+            ['sessions.deleteExpired', '0 3 * * *'],
+        ]);
+    });
+
+    it('move with the slug the app installs the plugin under', () => {
+        const { api } = defineConfig({
+            ...config,
+            routes: [],
+            jobRunner: {
+                mode: 'http',
+                identity: 'scheduler',
+                transport: false,
+            },
+            plugins: [
+                sessions({
+                    slug: 'logins',
+                }),
+            ],
+        });
+
+        expect(flattenJobs(metaOf(api).jobs).map(({ jobKey }) => jobKey)).toEqual(['logins.deleteExpired']);
+    });
+
+    it('need a job runner', () => {
+        expect(
+            () =>
+                defineConfig({
+                    ...config,
+                    routes: [],
+                    plugins: [sessions()],
+                }).api
+        ).toThrow('The jobs do not say how they run.');
+    });
+
+    it('need the job runner to name an identity', () => {
+        expect(
+            () =>
+                defineConfig({
+                    ...config,
+                    routes: [],
+                    // @ts-expect-error `identity` is required when the endpoints are served
+                    jobRunner: {
+                        mode: 'http',
+                        transport: false,
+                    },
+                    plugins: [sessions()],
+                }).api
+        ).toThrow('would let anyone trigger the jobs');
+    });
+
+    it('refuse an app job named like the plugin slug', () => {
+        expect(
+            () =>
+                defineConfig({
+                    ...config,
+                    routes: [],
+                    jobRunner: {
+                        mode: 'http',
+                        identity: 'scheduler',
+                        transport: false,
+                    },
+                    jobs: k.jobs({
+                        sessions: {
+                            cleanup: k.job({
+                                schedule: '0 4 * * *',
+                            }),
+                        },
+                    }),
+                    plugins: [sessions()],
+                }).api
+        ).toThrow("The job 'sessions' shares its name with the plugin installed under the slug 'sessions'");
     });
 });

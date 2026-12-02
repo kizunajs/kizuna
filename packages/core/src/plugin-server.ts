@@ -1,5 +1,13 @@
 import type { z } from 'zod';
-import { PLUGIN_ROUTES_META_KEY, PLUGIN_SERVERS_META_KEY, type PluginApi, type PluginDeclaration, type ResolvedPlugin } from './plugin.js';
+import {
+    pluginJobTree,
+    PLUGIN_ROUTES_META_KEY,
+    PLUGIN_SERVERS_META_KEY,
+    type PluginApi,
+    type PluginDeclaration,
+    type ResolvedPlugin,
+} from './plugin.js';
+import { buildJobs, type Jobs } from './jobs.js';
 import type { RoutePath, Routes } from './types.js';
 
 /**
@@ -104,9 +112,23 @@ const resolvePlugin = (declaration: PluginDeclaration, api: PluginApi): Resolved
                           },
                       ])
                   ),
+        jobs: buildJobs(setup.jobs ?? {}, slug),
         exports: setup.exports,
         generators: setup.generators ?? [],
         validate: setup.validate,
+    };
+};
+
+/**
+ * The jobs an api runs: its own, and each plugin's under its slug. `undefined`
+ * when the app declares none and no plugin brings any.
+ */
+export const servedJobsOf = (api: { jobs?: Jobs; plugins?: unknown }): Jobs | undefined => {
+    const pluginJobs = pluginJobTree(api.plugins as Record<string, { jobs?: Jobs }> | undefined);
+    if (Object.keys(pluginJobs).length === 0) return api.jobs;
+    return {
+        ...api.jobs,
+        ...pluginJobs,
     };
 };
 

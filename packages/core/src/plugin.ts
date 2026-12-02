@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { createRoute, type RouteWithHandler } from './route.js';
+import { createJob, type JobBuilder } from './job.js';
+import type { AuthoredJobDefinition, AuthoredJobs, Jobs } from './jobs.js';
 import type { HandlerArgs, HandlerReturn } from './handler-pipeline.js';
 import type { RawResponse } from './raw-response.js';
 import type { GeneratedFile } from './config.js';
@@ -34,6 +36,20 @@ export interface PluginSetup {
      * Routes an outside system calls, like a webhook or a status check.
      */
     routes?: PluginRoutes;
+    /**
+     * Jobs the plugin runs, declared with {@link job}. They run with the app's
+     * `jobRunner`, addressed under the plugin's slug.
+     *
+     * @example
+     * jobs: {
+     *     deleteExpired: job({
+     *         schedule: '0 3 * * *',
+     *     }).handler(async () => {
+     *         await sessions.deleteExpired();
+     *     }),
+     * },
+     */
+    jobs?: AuthoredJobs;
     /**
      * Files `kizuna generate` writes, built with `defineGenerator`.
      */
@@ -257,6 +273,19 @@ export type PluginRouteBuilder<Definition extends AuthoredRouteDefinition> = Def
 };
 
 /**
+ * Declare one of a plugin's jobs and the handler that runs it, the way `k.job`
+ * does for an app's own.
+ *
+ * @example
+ * deleteExpired: job({
+ *     schedule: '0 3 * * *',
+ * }).handler(async () => {
+ *     await sessions.deleteExpired();
+ * }),
+ */
+export const job = createJob as <const Definition extends AuthoredJobDefinition>(definition: Definition) => JobBuilder<Definition>;
+
+/**
  * Accepts a route path, for a plugin that takes one of its routes' paths as an
  * option.
  */
@@ -295,6 +324,7 @@ export interface ResolvedPlugin {
     definedSlug: string;
     options: unknown;
     routes: PluginRoutes;
+    jobs: Jobs;
     exports: unknown;
     generators: readonly GeneratedFile[];
     validate: (() => void) | undefined;
@@ -356,4 +386,17 @@ export const pluginRouteTree = (plugins: Record<string, { routes: PluginRoutes }
         tree[slug] = plugin.routes;
     }
     return tree as Routes;
+};
+
+/**
+ * Every plugin's jobs as one tree, keyed by slug, for the runner to walk beside
+ * the app's own.
+ */
+export const pluginJobTree = (plugins: Record<string, { jobs?: Jobs }> | undefined): Jobs => {
+    const tree: Jobs = {};
+    for (const [slug, plugin] of Object.entries(plugins ?? {})) {
+        if (plugin.jobs === undefined || Object.keys(plugin.jobs).length === 0) continue;
+        tree[slug] = plugin.jobs;
+    }
+    return tree;
 };

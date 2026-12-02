@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import { buildApiDefinition, type ApiDefinition } from './api-definition.js';
-import { pluginRouteTree, type PluginArgs, type PluginList, type PluginsBySlug } from './plugin.js';
-import { createApiReference, resolvePlugins } from './plugin-server.js';
+import { pluginJobTree, pluginRouteTree, type PluginArgs, type PluginList, type PluginsBySlug } from './plugin.js';
+import { createApiReference, resolvePlugins, servedJobsOf } from './plugin-server.js';
 import { assertNoPathCollisions, routeClaims } from './path-claims.js';
 import { assertValidDeprecationDates } from './deprecation.js';
 import { assertValidCache } from './cache.js';
@@ -417,8 +417,23 @@ export const defineConfig = <
     const plugins = resolvePlugins(options.plugins, apiReference.api);
     const pluginRoutes = pluginRouteTree(plugins);
 
-    assertNoPathCollisions([...routeClaims(routes), ...routeClaims(pluginRoutes, 'Plugin route'), ...jobClaims(jobs, options.jobRunner)]);
-    assertJobRunner(jobs, options.jobRunner, identities);
+    for (const slug of Object.keys(pluginJobTree(plugins))) {
+        if (jobs?.[slug] === undefined) continue;
+        throw new Error(
+            `[kizuna] The job '${slug}' shares its name with the plugin installed under the slug '${slug}', whose jobs run as '${slug}.*'. Rename the job, or pass the plugin a \`slug\` of its own.`
+        );
+    }
+    const servedJobs = servedJobsOf({
+        jobs,
+        plugins,
+    });
+
+    assertNoPathCollisions([
+        ...routeClaims(routes),
+        ...routeClaims(pluginRoutes, 'Plugin route'),
+        ...jobClaims(servedJobs, options.jobRunner),
+    ]);
+    assertJobRunner(servedJobs, options.jobRunner, identities);
     assertValidDeprecationDates(routes);
     assertValidDeprecationDates(pluginRoutes);
     assertDeclaredGroups(routes, options.groups as GroupSet | undefined);

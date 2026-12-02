@@ -1,7 +1,8 @@
 import { describe, expectTypeOf, test } from 'vitest';
 import { z } from 'zod';
 import { defineConfig } from './define-config.js';
-import { definePlugin, route, type PluginExportsOf } from './plugin.js';
+import { Kizuna } from './kizuna.js';
+import { definePlugin, job, route, type PluginExportsOf } from './plugin.js';
 import type { ApiPluginsOf } from './api-definition.js';
 
 const emailPlugin = definePlugin({
@@ -112,5 +113,42 @@ describe('definePlugin', () => {
         statusPlugin({
             slug: 'health',
         });
+    });
+});
+
+describe('plugin jobs', () => {
+    const remindersPlugin = definePlugin({
+        slug: 'reminders',
+        setup: () => ({
+            jobs: {
+                send: job({
+                    input: z.object({
+                        userId: z.string(),
+                    }),
+                }).handler(({ input }) => {
+                    expectTypeOf(input).toEqualTypeOf<{
+                        userId: string;
+                    }>();
+                }),
+            },
+        }),
+    });
+
+    test('stay out of the app jobs', () => {
+        const k = new Kizuna();
+        const { api } = defineConfig({
+            routes: [],
+            jobs: k.jobs({
+                sendDigests: k.job({
+                    schedule: '0 5 * * *',
+                }),
+            }),
+            jobRunner: {
+                mode: 'long-running',
+                transport: false,
+            },
+            plugins: [remindersPlugin()],
+        });
+        expectTypeOf<keyof NonNullable<typeof api.jobs>>().toEqualTypeOf<'sendDigests'>();
     });
 });

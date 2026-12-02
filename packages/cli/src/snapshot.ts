@@ -4,6 +4,7 @@ import type { ApiDefinition, GeneratedFile, RouteDefinition } from 'kizunajs';
 import {
     walkApi,
     flattenJobs,
+    servedJobsOf,
     readDef,
     readMetaExtensible,
     readMetaId,
@@ -203,10 +204,10 @@ const routeSnapshots = (api: ApiDefinition): Record<string, RouteSnapshot> => {
  * out of git rather than checking it out and running it.
  */
 export const toSnapshot = (api: ApiDefinition): ApiSnapshot => {
-    const declared = (api as { jobs?: unknown }).jobs;
+    const declared = servedJobsOf(api as never);
 
     const jobs = declared
-        ? flattenJobs(declared as never)
+        ? flattenJobs(declared)
               .map((job) => job.jobKey)
               .sort()
         : [];
