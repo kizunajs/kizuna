@@ -296,14 +296,14 @@ export type KizunaConfigInput<
      * }
      */
     diff?: DiffSettings;
-} & JobRunnerInput<J>;
+} & JobRunnerInput<J, Extract<keyof Identities, string>>;
 
 /**
  * `jobRunner`, required once `jobs` declares one.
  */
-type JobRunnerInput<J extends Jobs> = string extends keyof J
+type JobRunnerInput<J extends Jobs, IdentityName extends string> = string extends keyof J
     ? {
-          jobRunner?: JobRunnerConfig;
+          jobRunner?: JobRunnerConfig<IdentityName>;
       }
     : {
           /**
@@ -312,7 +312,7 @@ type JobRunnerInput<J extends Jobs> = string extends keyof J
            * and where a failure is reported. The jobs themselves are declared with
            * `k.jobs` and go under `jobs`.
            */
-          jobRunner: JobRunnerConfig;
+          jobRunner: JobRunnerConfig<IdentityName>;
       };
 
 /**
@@ -418,7 +418,7 @@ export const defineConfig = <
     const pluginRoutes = pluginRouteTree(plugins);
 
     assertNoPathCollisions([...routeClaims(routes), ...routeClaims(pluginRoutes, 'Plugin route'), ...jobClaims(jobs, options.jobRunner)]);
-    assertJobRunner(jobs, options.jobRunner);
+    assertJobRunner(jobs, options.jobRunner, identities);
     assertValidDeprecationDates(routes);
     assertValidDeprecationDates(pluginRoutes);
     assertDeclaredGroups(routes, options.groups as GroupSet | undefined);

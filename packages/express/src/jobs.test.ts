@@ -90,7 +90,7 @@ const routes = k.routes({
         }),
 });
 
-const jobs = k.jobs('scheduler', {
+const jobs = k.jobs({
     sendDigests: k
         .job({
             schedule: '* * * * *',
@@ -139,6 +139,7 @@ const contract = defineConfig({
     routes: [routes],
     jobRunner: {
         mode: 'http',
+        identity: 'scheduler',
         transport: false,
     },
     jobs,
@@ -306,9 +307,10 @@ describe('a job outside a tick', () => {
             routes: [routes],
             jobRunner: {
                 mode: 'http',
+                identity: 'scheduler',
                 transport: false,
             },
-            jobs: k.jobs('scheduler', {
+            jobs: k.jobs({
                 sendDigests: k.job({
                     schedule: '* * * * *',
                     result: z.object({
@@ -332,7 +334,7 @@ describe('onJobError', () => {
             ...config,
             adapter: expressAdapter(),
             routes: [routes],
-            jobs: k.jobs('scheduler', {
+            jobs: k.jobs({
                 sendDigests: k
                     .job({
                         schedule: '* * * * *',
@@ -366,6 +368,7 @@ describe('onJobError', () => {
             }),
             jobRunner: {
                 mode: 'http',
+                identity: 'scheduler',
                 transport: false,
                 onError: onJobError,
             },

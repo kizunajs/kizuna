@@ -17,19 +17,27 @@ export const DEFAULT_JOBS_PATH = '/jobs';
  * Settings shared by every job, named in `defineConfig` under `jobRunner`. The jobs
  * themselves are declared with `k.jobs`.
  */
-export type JobsConfig = HttpJobsConfig | InProcessJobsConfig;
+export type JobsConfig<IdentityName extends string = string> = HttpJobsConfig<IdentityName> | InProcessJobsConfig;
 
 /**
  * Jobs triggered over HTTP, by platform cron ticking `/jobs/dispatch` or a
  * transport delivering to `/jobs/run`.
  */
-export interface HttpJobsConfig {
+export interface HttpJobsConfig<IdentityName extends string = string> {
     /**
-     * `'http'` serves `/jobs/dispatch` and `/jobs/run`, guarded by the jobs'
-     * identity. `'long-running'` is for a long-running server whose schedules
-     * `startJobs` ticks, and serves neither.
+     * `'http'` serves `/jobs/dispatch` and `/jobs/run`, guarded by `identity`.
+     * `'long-running'` is for a long-running server whose schedules `startJobs`
+     * ticks, and serves neither.
      */
     mode: 'http';
+    /**
+     * The identity your scheduler or queue calls `/jobs/dispatch` and
+     * `/jobs/run` with.
+     *
+     * @example
+     * identity: 'scheduler',
+     */
+    identity: IdentityName;
     /**
      * The namespace both job endpoints are mounted under, `dispatch` and `run`
      * beneath it. Nothing is served on the namespace itself.
@@ -62,10 +70,11 @@ export interface HttpJobsConfig {
 
 /**
  * Jobs a long-running server runs itself, its schedules ticked by `startJobs`.
- * No job endpoint is served, so the jobs need no identity.
+ * No job endpoint is served, so it names no identity.
  */
 export interface InProcessJobsConfig {
     mode: 'long-running';
+    identity?: never;
     path?: never;
     method?: never;
     windowMs?: never;
@@ -78,7 +87,7 @@ export interface InProcessJobsConfig {
  * carries queued work out of the process, and where a failure that happened
  * after the response went out is reported.
  */
-export type JobRunnerConfig = JobsConfig & JobDeliveryConfig;
+export type JobRunnerConfig<IdentityName extends string = string> = JobsConfig<IdentityName> & JobDeliveryConfig;
 
 /**
  * Where queued work goes and where a late failure is reported, whichever way
@@ -165,17 +174,9 @@ export type JobResponses<Definition extends JobDefinition> = (Definition extends
 /**
  * A job after `k.jobs` compiles it.
  */
-export interface CompiledJob<
-    Definition extends JobDefinition = JobDefinition,
-    IdentityName extends string | undefined = string | undefined,
-> {
+export interface CompiledJob<Definition extends JobDefinition = JobDefinition> {
     definition: Definition;
     schedule: JobSchedule | undefined;
-    /**
-     * The identity every job in the group requires, or `undefined` when the group
-     * was declared without one. It guards the dispatch endpoint.
-     */
-    identity: IdentityName;
     /**
      * The payload schema, or `undefined` when the job takes none.
      */
@@ -194,11 +195,11 @@ export interface Jobs {
 /**
  * The compiled form of an authored job tree, preserving its shape.
  */
-export type CompiledJobs<Definitions extends AuthoredJobs, IdentityName extends string | undefined> = {
+export type CompiledJobs<Definitions extends AuthoredJobs> = {
     [Name in keyof Definitions]: Definitions[Name] extends JobDefinition
-        ? CompiledJob<Definitions[Name], IdentityName>
+        ? CompiledJob<Definitions[Name]>
         : Definitions[Name] extends AuthoredJobs
-          ? CompiledJobs<Definitions[Name], IdentityName>
+          ? CompiledJobs<Definitions[Name]>
           : never;
 };
 
@@ -362,7 +363,7 @@ export const isJobDefinition = (value: unknown): value is JobDefinition => {
  * Compile authored job definitions into {@link Jobs}, preserving nesting. Backs
  * `k.jobs`.
  */
-export const buildJobs = (identity: string | undefined, definitions: AuthoredJobs): Jobs => {
+export const buildJobs = (definitions: AuthoredJobs): Jobs => {
     const walk = (nodes: AuthoredJobs, prefix: string): Jobs => {
         const jobs: Jobs = {};
         for (const [name, node] of Object.entries(nodes)) {
@@ -372,7 +373,6 @@ export const buildJobs = (identity: string | undefined, definitions: AuthoredJob
                 jobs[name] = {
                     definition: node,
                     schedule: node.schedule,
-                    identity,
                     input: node.input,
                     responses: buildResponses(node),
                 } as unknown as CompiledJob;
@@ -440,12 +440,16 @@ export const isCompiledJob = (value: unknown): value is CompiledJob => {
  * Throw when declared jobs do not say how they run, or when the job endpoints
  * would be served with no identity guarding them.
  */
-export const assertJobRunner = (jobs: Jobs | undefined, config: JobRunnerConfig | undefined): void => {
+export const assertJobRunner = (
+    jobs: Jobs | undefined,
+    config: JobRunnerConfig | undefined,
+    identities: Record<string, unknown> | undefined
+): void => {
     const flattened = jobs ? flattenJobs(jobs) : [];
     if (flattened.length === 0) return;
     if (config?.mode === undefined) {
         throw new Error(
-            "The jobs do not say how they run. Set `jobRunner: { mode: 'http' }` to serve `/jobs/dispatch` and `/jobs/run`, " +
+            "The jobs do not say how they run. Set `jobRunner: { mode: 'http', identity }` to serve `/jobs/dispatch` and `/jobs/run`, " +
                 "or `jobRunner: { mode: 'long-running' }` when `startJobs` ticks them in this process."
         );
     }
@@ -455,12 +459,19 @@ export const assertJobRunner = (jobs: Jobs | undefined, config: JobRunnerConfig 
                 'or to `false` to run a queued job in this process and lose it on a crash.'
         );
     }
-    if (config.mode === 'long-running' || flattened.some(({ job }) => job.identity !== undefined)) return;
+    if (config.mode === 'long-running') return;
     const base = config.path ?? DEFAULT_JOBS_PATH;
-    throw new Error(
-        `The jobs declare no identity, so \`${base}/dispatch\` and \`${base}/run\` would let anyone trigger them. ` +
-            "Pass an identity to `k.jobs`, or set `jobRunner: { mode: 'long-running' }` when the jobs run in this process with `startJobs`."
-    );
+    if (config.identity === undefined) {
+        throw new Error(
+            `\`jobRunner\` names no identity, so \`${base}/dispatch\` and \`${base}/run\` would let anyone trigger the jobs. ` +
+                "Set `jobRunner.identity` to the identity your scheduler calls with, or set `jobRunner: { mode: 'long-running' }` when the jobs run in this process with `startJobs`."
+        );
+    }
+    if (identities?.[config.identity] === undefined) {
+        throw new Error(
+            `\`jobRunner.identity\` names '${config.identity}', which \`auth.identities\` does not declare. Declare it there, or name one that is.`
+        );
+    }
 };
 
 export const jobClaims = (jobs: Jobs | undefined, config: JobsConfig | undefined): PathClaim[] => {

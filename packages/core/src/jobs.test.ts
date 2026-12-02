@@ -30,27 +30,17 @@ const config = {
 };
 
 describe('k.jobs', () => {
-    it('compiles a job, carrying its schedule and identity', () => {
-        const jobs = k.jobs('scheduler', {
-            sendDigests: k.job({
-                schedule: '0 5 * * *',
-            }),
-        });
-        expect(jobs.sendDigests.schedule).toBe('0 5 * * *');
-        expect(jobs.sendDigests.identity).toBe('scheduler');
-    });
-
-    it('leaves the identity undefined when declared without one', () => {
+    it('compiles a job, carrying its schedule', () => {
         const jobs = k.jobs({
             sendDigests: k.job({
                 schedule: '0 5 * * *',
             }),
         });
-        expect(jobs.sendDigests.identity).toBeUndefined();
+        expect(jobs.sendDigests.schedule).toBe('0 5 * * *');
     });
 
     it('answers 204 when the job declares no result', () => {
-        const jobs = k.jobs('scheduler', {
+        const jobs = k.jobs({
             sendDigests: k.job({
                 schedule: '0 5 * * *',
             }),
@@ -59,7 +49,7 @@ describe('k.jobs', () => {
     });
 
     it('answers 200 with the result schema when declared', () => {
-        const jobs = k.jobs('scheduler', {
+        const jobs = k.jobs({
             sendDigests: k.job({
                 schedule: '0 5 * * *',
                 result: z.object({
@@ -71,7 +61,7 @@ describe('k.jobs', () => {
     });
 
     it('always synthesizes the retry contract statuses', () => {
-        const jobs = k.jobs('scheduler', {
+        const jobs = k.jobs({
             sendDigests: k.job({
                 schedule: '0 5 * * *',
             }),
@@ -86,7 +76,7 @@ describe('k.jobs', () => {
         const input = z.object({
             since: z.iso.datetime(),
         });
-        const jobs = k.jobs('scheduler', {
+        const jobs = k.jobs({
             sendDigests: {
                 input,
             },
@@ -102,7 +92,7 @@ describe('k.jobs', () => {
             detail: z.string(),
             lockedBy: z.string(),
         });
-        const jobs = k.jobs('scheduler', {
+        const jobs = k.jobs({
             sendDigests: k.job({
                 schedule: '0 5 * * *',
                 responses: {
@@ -115,7 +105,7 @@ describe('k.jobs', () => {
     });
 
     it('accepts a schedule built by a helper', () => {
-        const jobs = k.jobs('scheduler', {
+        const jobs = k.jobs({
             sendDigests: k.job({
                 schedule: cron.daily('05:00'),
             }),
@@ -124,7 +114,7 @@ describe('k.jobs', () => {
     });
 
     it('accepts the object schedule form', () => {
-        const jobs = k.jobs('scheduler', {
+        const jobs = k.jobs({
             sendDigests: k.job({
                 schedule: {
                     cron: '0 5 * * *',
@@ -139,7 +129,7 @@ describe('k.jobs', () => {
     });
 
     it('nests groups of jobs', () => {
-        const jobs = k.jobs('scheduler', {
+        const jobs = k.jobs({
             billing: {
                 reconcileInvoices: k.job({
                     schedule: '0 5 * * *',
@@ -151,7 +141,7 @@ describe('k.jobs', () => {
     });
 
     it('compiles a job declaring nothing at all', () => {
-        const jobs = k.jobs('scheduler', {
+        const jobs = k.jobs({
             ping: {},
         });
         expect(jobs.ping.schedule).toBeUndefined();
@@ -160,7 +150,7 @@ describe('k.jobs', () => {
 
     it('rejects an invalid schedule, naming the job', () => {
         expect(() =>
-            k.jobs('scheduler', {
+            k.jobs({
                 sendDigests: k.job({
                     schedule: 'every morning',
                 }),
@@ -170,7 +160,7 @@ describe('k.jobs', () => {
 
     it('names the nested job whose schedule is invalid', () => {
         expect(() =>
-            k.jobs('scheduler', {
+            k.jobs({
                 billing: {
                     reconcileInvoices: k.job({
                         schedule: 'every morning',
@@ -182,7 +172,7 @@ describe('k.jobs', () => {
 
     it('rejects a scheduled job whose input will not accept an empty payload', () => {
         expect(() =>
-            k.jobs('scheduler', {
+            k.jobs({
                 indexUser: k.job({
                     schedule: '0 5 * * *',
                     input: z.object({
@@ -195,7 +185,7 @@ describe('k.jobs', () => {
 
     it('rejects a retry that is not a whole number of attempts', () => {
         expect(() =>
-            k.jobs('scheduler', {
+            k.jobs({
                 sendDigests: {
                     retry: 0,
                 },
@@ -205,7 +195,7 @@ describe('k.jobs', () => {
 
     it('rejects a node that is neither a job nor a group', () => {
         expect(() =>
-            k.jobs('scheduler', {
+            k.jobs({
                 billing: {
                     reconcileInvoices: 'nightly' as unknown as Record<string, never>,
                 },
@@ -253,7 +243,7 @@ describe('isJobDefinition', () => {
 
 describe('isCompiledJob', () => {
     it('recognises a compiled job', () => {
-        const jobs = k.jobs('scheduler', {
+        const jobs = k.jobs({
             sendDigests: k.job({
                 schedule: '0 5 * * *',
             }),
@@ -279,7 +269,7 @@ describe('k.contract with jobs', () => {
     });
 
     it('carries jobs alongside routes, not inside them', () => {
-        const jobs = k.jobs('scheduler', {
+        const jobs = k.jobs({
             sendDigests: k.job({
                 schedule: '0 5 * * *',
             }),
@@ -289,6 +279,7 @@ describe('k.contract with jobs', () => {
             routes: [routes],
             jobRunner: {
                 mode: 'http',
+                identity: 'scheduler',
                 transport: false,
             },
             jobs,
@@ -306,7 +297,7 @@ describe('k.contract with jobs', () => {
     });
 
     it('does not require jobs in the auth map', () => {
-        const jobs = k.jobs('scheduler', {
+        const jobs = k.jobs({
             sendDigests: k.job({
                 schedule: '0 5 * * *',
             }),
@@ -318,6 +309,7 @@ describe('k.contract with jobs', () => {
                     routes: [routes],
                     jobRunner: {
                         mode: 'http',
+                        identity: 'scheduler',
                         transport: false,
                     },
                     jobs,
@@ -339,7 +331,7 @@ describe('a job endpoint colliding with a route', () => {
             }),
         });
 
-    const scheduled = k.jobs('scheduler', {
+    const scheduled = k.jobs({
         sendDigests: k.job({
             schedule: '0 5 * * *',
         }),
@@ -353,6 +345,7 @@ describe('a job endpoint colliding with a route', () => {
                     routes: [routesAt(path)],
                     jobRunner: {
                         mode: 'http',
+                        identity: 'scheduler',
                         transport: false,
                     },
                     jobs: scheduled,
@@ -368,6 +361,7 @@ describe('a job endpoint colliding with a route', () => {
                     routes: [routesAt('/jobs')],
                     jobRunner: {
                         mode: 'http',
+                        identity: 'scheduler',
                         transport: false,
                     },
                     jobs: scheduled,
@@ -396,6 +390,7 @@ describe('a job endpoint colliding with a route', () => {
                     ...movedConfig,
                     jobRunner: {
                         mode: 'http',
+                        identity: 'scheduler',
                         transport: false,
                         path: '/internal/tick',
                     },
@@ -411,7 +406,7 @@ describe('a job endpoint colliding with a route', () => {
                             }),
                         }),
                     ],
-                    jobs: moved.jobs('scheduler', {
+                    jobs: moved.jobs({
                         sendDigests: moved.job({
                             schedule: '0 5 * * *',
                         }),
@@ -437,7 +432,7 @@ describe('a job endpoint colliding with a route', () => {
 });
 
 describe('how jobs run', () => {
-    const scheduled = k.jobs('scheduler', {
+    const scheduled = k.jobs({
         sendDigests: k.job({
             schedule: '0 5 * * *',
         }),
@@ -471,6 +466,7 @@ describe('how jobs run', () => {
                     // @ts-expect-error `transport` is required, a transport or `false`
                     jobRunner: {
                         mode: 'http',
+                        identity: 'scheduler',
                     },
                 }).api
         ).toThrow('The jobs do not say where queued work goes.');
@@ -483,12 +479,30 @@ describe('how jobs run', () => {
                     ...config,
                     routes: [],
                     jobs: unguarded,
+                    // @ts-expect-error `identity` is required when the endpoints are served
                     jobRunner: {
                         mode: 'http',
                         transport: false,
                     },
                 }).api
-        ).toThrow('would let anyone trigger them');
+        ).toThrow('would let anyone trigger the jobs');
+    });
+
+    it('rejects an identity the config does not declare', () => {
+        expect(
+            () =>
+                defineConfig({
+                    ...config,
+                    routes: [],
+                    jobs: unguarded,
+                    jobRunner: {
+                        mode: 'http',
+                        // @ts-expect-error `auth.identities` declares no `cron`
+                        identity: 'cron',
+                        transport: false,
+                    },
+                }).api
+        ).toThrow("`jobRunner.identity` names 'cron', which `auth.identities` does not declare.");
     });
 
     it('accepts jobs with no identity on a long-running server', () => {
@@ -559,7 +573,7 @@ describe('job handlers and plugins', () => {
 
     it('hands every job handler the installed plugins', async () => {
         const received: string[] = [];
-        const jobs = k.jobs('scheduler', {
+        const jobs = k.jobs({
             welcome: k
                 .job({
                     input: z.object({
@@ -582,6 +596,7 @@ describe('job handlers and plugins', () => {
             routes: [],
             jobRunner: {
                 mode: 'http',
+                identity: 'scheduler',
                 transport: false,
             },
             jobs,

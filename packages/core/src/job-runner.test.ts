@@ -26,7 +26,7 @@ const config = {
     },
 };
 
-const jobs = k.jobs('scheduler', {
+const jobs = k.jobs({
     indexPost: k.job({
         input: z.object({
             postId: z.string(),
@@ -57,6 +57,7 @@ const contract = defineConfig({
     ],
     jobRunner: {
         mode: 'http',
+        identity: 'scheduler',
         transport: false,
     },
     jobs,
@@ -217,7 +218,7 @@ describe('createJobRunner', () => {
     });
 
     it('nests, so a large contract can group its jobs', async () => {
-        const nested = k.jobs('scheduler', {
+        const nested = k.jobs({
             billing: {
                 reconcileInvoices: k.job({
                     input: z.object({
@@ -237,6 +238,7 @@ describe('createJobRunner', () => {
             routes: [k.routes({})],
             jobRunner: {
                 mode: 'http',
+                identity: 'scheduler',
                 transport: false,
             },
             jobs: nested,

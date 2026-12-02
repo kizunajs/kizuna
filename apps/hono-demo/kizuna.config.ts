@@ -36,6 +36,7 @@ export default defineConfig({
     routes: served,
     jobRunner: {
         mode: 'http',
+        identity: 'scheduler',
         transport: false,
     },
     jobs,
