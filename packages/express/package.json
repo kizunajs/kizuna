@@ -1,6 +1,6 @@
 {
   "name": "@kizunajs/express",
-  "version": "2.0.0-beta.42",
+  "version": "2.0.0-beta.43",
   "description": "Express adapter for Kizuna.js",
   "keywords": [
     "kizunajs",
