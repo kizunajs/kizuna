@@ -57,7 +57,7 @@ const routes = k.routes({
         })),
 });
 
-const jobs = k.jobs('scheduler', {
+const jobs = k.jobs({
     sendDigests: k
         .job({
             schedule: '* * * * *',
@@ -101,6 +101,7 @@ const contract = defineConfig({
     routes: [routes],
     jobRunner: {
         mode: 'http',
+        identity: 'scheduler',
         transport: false,
     },
     jobs,

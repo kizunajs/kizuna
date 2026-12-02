@@ -25,7 +25,7 @@ const config = {
     },
 };
 
-const jobs = k.jobs('scheduler', {
+const jobs = k.jobs({
     everyMinute: k.job({
         schedule: '* * * * *',
     }),
@@ -56,6 +56,7 @@ const contract = defineConfig({
     ],
     jobRunner: {
         mode: 'http',
+        identity: 'scheduler',
         transport: false,
     },
     jobs,

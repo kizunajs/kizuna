@@ -41,7 +41,7 @@ const config = {
     },
 };
 
-const jobs = k.jobs('scheduler', {
+const jobs = k.jobs({
     sendDigests: k.job({
         schedule: '0 5 * * *',
         result: z.object({
@@ -119,6 +119,7 @@ const contract = defineConfig({
     ],
     jobRunner: {
         mode: 'http',
+        identity: 'scheduler',
         transport: false,
     },
     jobs,
@@ -181,7 +182,7 @@ test('a job run resolves to what its handler returns', () => {
 });
 
 test('a nested job tree keeps its shape', () => {
-    const nested = k.jobs('scheduler', {
+    const nested = k.jobs({
         billing: {
             reconcileInvoices: {
                 input: z.object({
@@ -195,6 +196,7 @@ test('a nested job tree keeps its shape', () => {
         routes: [k.routes({})],
         jobRunner: {
             mode: 'http',
+            identity: 'scheduler',
             transport: false,
         },
         jobs: nested,
@@ -207,7 +209,7 @@ test('a nested job tree keeps its shape', () => {
     expectTypeOf(({} as Args['jobs']).billing.reconcileInvoices.run).parameters.toEqualTypeOf<[{ since: string }]>();
 });
 
-test('jobs declared without an identity still get a runner', () => {
+test('jobs on a long-running server still get a runner', () => {
     const bareConfig = {
         auth: {
             identities: {
@@ -246,7 +248,7 @@ test('jobs on a long-running server take none of the endpoint options', () => {
     defineConfig({
         ...config,
         routes: [k.routes({})],
-        jobs: k.jobs('scheduler', {
+        jobs: k.jobs({
             cleanup: k.job({
                 schedule: '0 3 * * *',
             }),

@@ -35,6 +35,7 @@ export default defineConfig({
     jobs,
     jobRunner: {
         mode: 'http',
+        identity: 'scheduler',
         transport: myQueue,
     },
 });
@@ -129,7 +130,7 @@ interface QstashOptions {
     token: string;
     baseUrl: string;
     /**
-     * The secret the jobs' identity checks, forwarded so a delivery from QStash
+     * The secret `jobRunner.identity` checks, forwarded so a delivery from QStash
      * authenticates the same way a platform cron does.
      */
     schedulerSecret: string;
@@ -198,6 +199,7 @@ export default defineConfig({
     jobs,
     jobRunner: {
         mode: 'http',
+        identity: 'scheduler',
         transport: qstash({
             token: process.env.QSTASH_TOKEN,
             baseUrl: 'https://api.example.com',
@@ -218,7 +220,7 @@ Check the [QStash docs](https://upstash.com/docs/qstash) for the current header 
 
 ### Authenticating what QStash sends back
 
-QStash calls the run endpoint, so the jobs' identity guards it. Forwarding the secret, as above, is the simplest thing that works: it arrives as `Authorization` and an ordinary bearer guard reads it, the same trust model as Vercel Cron's `CRON_SECRET`.
+QStash calls the run endpoint, so `jobRunner.identity` guards it. Forwarding the secret, as above, is the simplest thing that works: it arrives as `Authorization` and an ordinary bearer guard reads it, the same trust model as Vercel Cron's `CRON_SECRET`.
 
 ```ts title="src/identities.ts"
 export const scheduler = k.identity.bearer({}).guard(({ bearer, deny }) =>

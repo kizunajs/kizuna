@@ -6,7 +6,7 @@ import { k } from './k';
 /**
  * The API's scheduled jobs, grouped the way a real API would be.
  */
-export const jobs = k.jobs('scheduler', {
+export const jobs = k.jobs({
     users: {
         sendDigests: k
             .job({

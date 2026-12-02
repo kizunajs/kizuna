@@ -172,8 +172,8 @@ export interface K<Spec extends KizunaSpec = KizunaSpec> {
      */
     job<const Definition extends AuthoredJobDefinition>(definition: Definition): JobBuilder<Definition, JobHandlerContextFor<Spec>>;
     /**
-     * Declare scheduled jobs. Pass the identity every job requires, the one
-     * credential your scheduler sends, then the jobs themselves.
+     * Declare scheduled jobs. The identity your scheduler calls them with is
+     * named on `jobRunner` in `defineConfig`.
      *
      * Jobs are their own concept, not routes. Each is reachable over HTTP so a
      * scheduler can trigger it, and runs through the same validation, guards, and
@@ -181,7 +181,7 @@ export interface K<Spec extends KizunaSpec = KizunaSpec> {
      * OpenAPI document, or the generated Swift, Kotlin, and MCP surfaces.
      *
      * @example
-     * export const jobs = k.jobs('scheduler', {
+     * export const jobs = k.jobs({
      *     sendDigests: {
      *         schedule: '0 5 * * *',
      *         summary: 'Send daily digest emails',
@@ -191,8 +191,7 @@ export interface K<Spec extends KizunaSpec = KizunaSpec> {
      *     },
      * });
      */
-    jobs<const J extends AuthoredJobs, const Name extends IdentityNamesOf<Spec>>(identity: Name, definitions: J): CompiledJobs<J, Name>;
-    jobs<const J extends AuthoredJobs>(definitions: J): CompiledJobs<J, undefined>;
+    jobs<const J extends AuthoredJobs>(definitions: J): CompiledJobs<J>;
     /**
      * Declare an identity and the guard that authenticates it. The builder you
      * pick is the authentication mechanism, and `guard` receives the credential
@@ -316,17 +315,12 @@ export type JobHandlerContextFor<Spec extends KizunaSpec> = ConfiguredPlugins<Sp
 const createSurface = <Config>(): K<SpecOf<Config>> => {
     type Spec = SpecOf<Config>;
 
-    const jobs = ((identityOrDefinitions: string | AuthoredJobs, definitions?: AuthoredJobs) =>
-        definitions === undefined
-            ? buildJobs(undefined, identityOrDefinitions as AuthoredJobs)
-            : buildJobs(identityOrDefinitions as string, definitions)) as K<Spec>['jobs'];
-
     return {
         groups: createGroups,
         route: createRoute as K<Spec>['route'],
         routes: createGroupRoutes() as K<Spec>['routes'],
         job: createJob as K<Spec>['job'],
-        jobs,
+        jobs: buildJobs as K<Spec>['jobs'],
         identity: identityFactories as unknown as K<Spec>['identity'],
         requestContext: ((config: never) =>
             createRequestContextBuilder(createRequestContext(config))) as unknown as K<Spec>['requestContext'],

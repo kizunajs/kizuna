@@ -433,6 +433,7 @@ export const pluginTypeContract = defineConfig({
     ],
     jobRunner: {
         mode: 'http',
+        identity: 'scheduler',
         transport: false,
     },
     jobs: pluginTypeK.jobs({

@@ -534,8 +534,7 @@ export const DISPATCH_ROUTE_KEY = 'kizuna:dispatch';
  * The endpoint a scheduler ticks to run whichever jobs are due.
  */
 export const dispatchRoute = (meta: JobsMeta): RouteDefinition => {
-    // Every job in a group shares one identity.
-    const identity = flattenJobs(meta.jobs).find(({ job }) => job.identity !== undefined)?.job.identity;
+    const identity = meta.config?.identity;
     return {
         method: meta.config?.method ?? 'POST',
         path: `${meta.config?.path ?? DEFAULT_JOBS_PATH}/dispatch`,
@@ -591,7 +590,7 @@ export const RUN_ROUTE_KEY = 'kizuna:run';
  * The endpoint a queue delivers one job to, naming it in the body.
  */
 export const runRoute = (meta: JobsMeta): RouteDefinition => {
-    const identity = flattenJobs(meta.jobs).find(({ job }) => job.identity !== undefined)?.job.identity;
+    const identity = meta.config?.identity;
     return {
         method: 'POST',
         path: `${meta.config?.path ?? DEFAULT_JOBS_PATH}/run`,
