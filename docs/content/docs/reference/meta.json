@@ -26,6 +26,7 @@
         "generate-swift-client",
         "generate-kotlin-client",
         "mcp-plugin",
-        "create-mcp-server"
+        "create-mcp-server",
+        "define-mcp-view"
     ]
 }

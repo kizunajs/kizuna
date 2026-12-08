@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { countWords, forecastFor, signupsOverDays } from '../assistant';
 import { k } from '../k';
+import { signupsChart } from '../views/signups-chart';
 
 const TemperatureUnit = z.enum(['celsius', 'fahrenheit']);
 
@@ -56,7 +57,9 @@ export const assistantTools = k.routes.assistant.tools({
                 }),
             },
             summary: 'Plot signups per day over the last N days, for the client to draw as a chart',
-            tool: true,
+            tool: {
+                ui: signupsChart,
+            },
         })
         .handler(({ query }) => ({
             status: 200,

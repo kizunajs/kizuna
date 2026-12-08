@@ -29,13 +29,14 @@ import {
     isGuardDenial,
 } from 'kizunajs/adapter';
 import { contractOf } from 'kizunajs/adapter';
-import type { ApiDefinition, Routes, RouteDefinition, SecurityScheme } from 'kizunajs';
+import type { ApiDefinition, Routes, RouteDefinition, SecurityScheme, ToolView } from 'kizunajs';
 import { isIdempotentMethod, isSafeMethod } from './method.js';
 import { deriveToolNames } from 'kizunajs/generator';
 import { buildToolOutputSchema } from './schema.js';
 import {
     buildToolInputSchema,
     describeTool,
+    modelMayCall,
     selectToolRoutes,
     toolInputJsonSchema,
     toolJsonSchema,
@@ -212,6 +213,67 @@ const buildToolAnnotations = (route: RouteDefinition): Annotations => {
         ...(declared.openWorldHint === undefined ? {} : { openWorldHint: declared.openWorldHint }),
     };
 };
+
+/**
+ * The media type MCP Apps reads a view's page as.
+ */
+const VIEW_MIME_TYPE = 'text/html;profile=mcp-app';
+
+/**
+ * The MCP Apps extension a server advertises when it serves views.
+ */
+const VIEW_EXTENSION = 'io.modelcontextprotocol/ui';
+
+/**
+ * The `_meta.ui` a tool carries, naming its view and who may call it.
+ */
+const toolUiMetaOf = (route: RouteDefinition): Record<string, unknown> | undefined => {
+    const declared = toolOptionsOf(route);
+    const ui = {
+        ...(declared?.ui === undefined
+            ? {}
+            : {
+                  resourceUri: declared.ui.uri,
+              }),
+        ...(declared?.visibility === undefined
+            ? {}
+            : {
+                  visibility: [...declared.visibility],
+              }),
+    };
+    return Object.keys(ui).length === 0 ? undefined : ui;
+};
+
+/**
+ * Every distinct view the tools name, once each.
+ */
+const viewsOf = (definitions: readonly McpTool[]): ToolView[] => {
+    const views = new Map<string, ToolView>();
+    for (const definition of definitions) {
+        const view = toolOptionsOf(definition.route)?.ui;
+        if (view !== undefined) views.set(view.uri, view);
+    }
+    return [...views.values()];
+};
+
+/**
+ * The `_meta` a view's resource carries: the origins it may reach, and
+ * whether it wants a border.
+ */
+const viewMetaOf = (view: ToolView): Record<string, unknown> => ({
+    ui: {
+        ...(view.csp === undefined
+            ? {}
+            : {
+                  csp: view.csp,
+              }),
+        ...(view.prefersBorder === undefined
+            ? {}
+            : {
+                  prefersBorder: view.prefersBorder,
+              }),
+    },
+});
 
 export interface McpTool {
     name: string;
@@ -598,6 +660,8 @@ export const createMcpServer = (api: ApiWithRouter, options?: McpServerOptions):
     const contract = contractOf<ApiDefinition | undefined>(api);
 
     const tools = publishedToolsFor(api.routes);
+    const definitions = tools.map(({ definition }) => definition);
+    const views = viewsOf(definitions);
 
     const server = new McpServer(
         {
@@ -607,16 +671,54 @@ export const createMcpServer = (api: ApiWithRouter, options?: McpServerOptions):
         {
             instructions: buildInstructions(
                 contract,
-                tools.map(({ definition }) => definition),
+                definitions.filter((definition) => modelMayCall(definition.route)),
                 options?.instructions
             ),
             cacheHints: {
                 'tools/list': TOOL_LIST_CACHE,
             },
+            ...(views.length === 0
+                ? {}
+                : {
+                      capabilities: {
+                          extensions: {
+                              [VIEW_EXTENSION]: {
+                                  mimeTypes: [VIEW_MIME_TYPE],
+                              },
+                          },
+                      },
+                  }),
         }
     );
 
+    for (const view of views) {
+        server.registerResource(
+            view.name,
+            view.uri,
+            {
+                mimeType: VIEW_MIME_TYPE,
+                ...(view.description === undefined
+                    ? {}
+                    : {
+                          description: view.description,
+                      }),
+                _meta: viewMetaOf(view),
+            },
+            async () => ({
+                contents: [
+                    {
+                        uri: view.uri,
+                        mimeType: VIEW_MIME_TYPE,
+                        text: await view.html(),
+                        _meta: viewMetaOf(view),
+                    },
+                ],
+            })
+        );
+    }
+
     for (const { definition, inputSchema, outputSchema, annotations } of tools) {
+        const uiMeta = toolUiMetaOf(definition.route);
         server.registerTool(
             definition.name,
             {
@@ -629,6 +731,13 @@ export const createMcpServer = (api: ApiWithRouter, options?: McpServerOptions):
                 inputSchema,
                 outputSchema,
                 annotations,
+                ...(uiMeta === undefined
+                    ? {}
+                    : {
+                          _meta: {
+                              ui: uiMeta,
+                          },
+                      }),
             },
             async (args: Record<string, unknown>, context: McpToolContext) => {
                 const refusal = approval(definition.route, context);

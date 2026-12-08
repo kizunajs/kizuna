@@ -96,6 +96,7 @@ Every published tool's name, description, and input schema sits in the model's c
 | **Input**       | `{ params, query, body }`, holding only the keys the route declares                                                |
 | **Output**      | The success response's schema, so an assistant knows the shape before it calls                                     |
 | **Annotations** | The method's HTTP semantics, per [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110), and anything `tool` overrides |
+| **View**        | `tool.ui` and `tool.visibility`, as `_meta.ui`. See [Showing a view](#showing-a-view)                              |
 
 The [specification](https://modelcontextprotocol.io/specification/latest/server/tools) allows the dot, but Claude Code and VS Code rewrite it before the name reaches the model, so publishing the rewritten form is what keeps your docs and the model's tool name the same. Names are capped at 128 characters. A key over that throws at startup, as do two keys that converge on one name.
 
@@ -215,6 +216,56 @@ tool: {
 ```
 
 The first call answers with the elicitation rather than a result, asking `Allow "Delete the workspace, owner only"?` from the route's `summary`, or its `title` when it has one. Approving runs the handler. Declining leaves it uncalled and answers `isError: true`.
+
+## Showing a view
+
+A host that supports [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview), such as Claude, can show a tool's result as a page. Declare the page once with [`defineMcpView`](/docs/reference/define-mcp-view), and name it under `ui` on the routes whose results it shows:
+
+```ts title="src/views.ts"
+import { readFile } from 'node:fs/promises';
+import { defineMcpView } from 'kizunajs';
+
+export const userView = defineMcpView({
+    uri: 'ui://users/user',
+    name: 'User',
+    html: () => readFile(new URL('./user-view.html', import.meta.url), 'utf8'),
+});
+```
+
+```ts title="src/routes/users.ts"
+tool: {
+    ui: userView,
+},
+```
+
+`html` returns one HTML document with its scripts and styles inlined. The endpoint serves it as a `ui://` resource of type `text/html;profile=mcp-app`, and each tool that names it carries `_meta.ui.resourceUri`. A host without MCP Apps reads the `{ status, body }` result as text.
+
+The page runs in a sandboxed frame and talks to the host with `postMessage`. The host sends it the tool's result, and the page can call this API's tools as the person in the chat. [`@modelcontextprotocol/ext-apps`](https://www.npmjs.com/package/@modelcontextprotocol/ext-apps) handles those messages for you.
+
+The host blocks every origin a page does not list. `csp` names the ones it may reach:
+
+```ts title="src/views.ts"
+export const userView = defineMcpView({
+    uri: 'ui://users/user',
+    name: 'User',
+    html: () => readFile(new URL('./user-view.html', import.meta.url), 'utf8'),
+    csp: {
+        resourceDomains: ['https://cdn.example.com'],
+    },
+});
+```
+
+### Tools only a view calls
+
+A page often calls tools the model has no reason to see, like one that loads the next page of rows. `visibility` keeps a tool from the model while a page can still call it:
+
+```ts title="src/routes/users.ts"
+tool: {
+    visibility: ['app'],
+},
+```
+
+`defineConfig` throws when no route names a view, since nothing could call the tool then. A streamed response cannot name it under `tools` either.
 
 ## OAuth
 

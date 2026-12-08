@@ -1,0 +1,70 @@
+---
+title: defineMcpView
+description: Declare a page a host shows a tool's result in, served over MCP Apps.
+---
+
+Declare a page a host shows a tool's result in. Name it under `ui` on a route's `tool`, and [`mcpPlugin`](/docs/reference/mcp-plugin) serves it as an [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) resource.
+
+```ts
+import { defineMcpView } from 'kizunajs';
+```
+
+## Parameters
+
+```ts
+defineMcpView(view: ToolView): ToolView
+```
+
+| Field           | Type                              | Required | Description                                                   |
+| --------------- | --------------------------------- | -------- | ------------------------------------------------------------- |
+| `uri`           | `` `ui://${string}` ``            | Yes      | Where the host reads the page from                            |
+| `name`          | `string`                          | Yes      | The page's name, for a client listing resources               |
+| `description`   | `string`                          | No       | What the page shows, for a client listing resources           |
+| `html`          | `() => string \| Promise<string>` | Yes      | Returns the page as one self-contained HTML document          |
+| `csp`           | `ToolViewCsp`                     | No       | The origins the page may reach beyond its own document        |
+| `prefersBorder` | `boolean`                         | No       | Asks the host to draw its own border and background around it |
+
+`csp` takes four lists of origins. The host blocks every origin a page does not list.
+
+| Field             | What it allows                           |
+| ----------------- | ---------------------------------------- |
+| `connectDomains`  | `fetch` and WebSocket                    |
+| `resourceDomains` | Scripts, styles, images, fonts and media |
+| `frameDomains`    | Nested `iframe`s                         |
+| `baseUriDomains`  | The document's base URI                  |
+
+## Example
+
+```ts title="src/views.ts"
+import { readFile } from 'node:fs/promises';
+import { defineMcpView } from 'kizunajs';
+
+export const userView = defineMcpView({
+    uri: 'ui://users/user',
+    name: 'User',
+    html: () => readFile(new URL('./user-view.html', import.meta.url), 'utf8'),
+});
+```
+
+```ts title="src/routes/users.ts"
+getUser: k
+    .route({
+        method: 'GET',
+        path: '/users/:id',
+        summary: 'Get a user',
+        tool: {
+            ui: userView,
+        },
+        responses: {
+            200: UserSchema,
+        },
+    })
+    .handler(/* ... */),
+```
+
+`defineConfig` throws when two different views share a `uri`, or when a `uri` does not start with `ui://`.
+
+## See also
+
+- [Showing a view](/docs/mcp#showing-a-view)
+- [`mcpPlugin`](/docs/reference/mcp-plugin)
