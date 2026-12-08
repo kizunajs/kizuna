@@ -137,6 +137,25 @@ struct UserList: View {
 
 </Steps>
 
+## Who may call a route
+
+When your identities declare [roles](/docs/access-control), the client knows the roles and permissions each route asks for. `API.canCall` answers whether a caller holds them, so a screen can hide a button the server would refuse:
+
+```swift
+let me = try await client.account.getMe().body
+
+let caller = API.Caller(
+    roleNames: me.roles.map(\.rawValue),
+    permissionNames: me.permissions.map(\.rawValue)
+)
+
+if API.canCall(caller, .workspaceDeleteWorkspace) {
+    DeleteWorkspaceButton()
+}
+```
+
+`me` is what your API returns for the signed-in user, here from a `getMe` route like the one in [Access Control](/docs/access-control#in-the-client). `API.Caller` reads its role and permission names, and leaves out a name this client does not know. Each route is a case of `API.RouteName`. The server still checks every call.
+
 ## Branded IDs
 
 A [branded ID](/docs/zod#branded-ids) becomes a struct, `API.UserId`, encoded as the bare string. The parameter's type shows it, and passing a `String` does not compile.

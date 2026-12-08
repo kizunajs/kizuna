@@ -385,6 +385,23 @@ final class APIClientTests: XCTestCase {
         }
     }
 
+    func testCanCallFollowsWhatEachRoleHolds() {
+        let admin = API.Caller(
+            roles: [.admin],
+            permissions: [.workspaceRead, .inviteSend, .inviteCancel]
+        )
+        XCTAssertTrue(API.canCall(admin, .workspaceMembersInviteMember))
+        XCTAssertFalse(API.canCall(admin, .workspaceDeleteWorkspace))
+        XCTAssertTrue(API.canCall(API.Caller(), .healthCheck))
+    }
+
+    func testCallerReadsRoleAndPermissionNames() {
+        let owner = API.Caller(roleNames: ["owner"], permissionNames: ["workspace:delete", "workspace:archive"])
+        XCTAssertEqual(owner.roles, [.owner])
+        XCTAssertEqual(owner.permissions, [.workspaceDelete])
+        XCTAssertTrue(API.canCall(owner, .workspaceDeleteWorkspace))
+    }
+
     func testHealthSubClientHistory() async throws {
         let result = try await client.health.history()
         XCTAssertGreaterThanOrEqual(result.body.count, 1)

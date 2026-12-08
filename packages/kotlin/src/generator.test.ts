@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { Kizuna, type ApiDefinition } from 'kizunajs';
+import { Kizuna, type ApiDefinition, type Roles } from 'kizunajs';
 import { defineConfig } from 'kizunajs';
 import { definePlugin, route } from 'kizunajs/plugin';
 import { generateKotlinClient } from './generator.js';
@@ -2890,5 +2890,119 @@ describe('Kotlin generator: the automatic 400 for each validated part', () => {
             }),
         });
         expect(output).toContain('data class BadRequest(val body: TestAPIClient.ValidationError) : Failure()');
+    });
+});
+
+describe('Kotlin generator: canCall', () => {
+    const accessContract = (roles: Roles, auth: { requires?: Record<string, string[]>; roles?: string }) => {
+        const kWithRoles = new Kizuna();
+        const member = kWithRoles.identity
+            .bearer({
+                context: z.object({
+                    userId: z.string(),
+                }),
+                roles,
+            })
+            .guard(() => ({
+                userId: '1',
+                role: roles.names[0]!,
+            }));
+        return defineConfig({
+            auth: {
+                identities: {
+                    member,
+                },
+            },
+            routes: [
+                kWithRoles.routes({
+                    workspace: {
+                        getWorkspace: kWithRoles.route({
+                            method: 'GET',
+                            path: '/workspace',
+                            auth: 'member',
+                            responses: {
+                                200: z.object({
+                                    name: z.string(),
+                                }),
+                            },
+                        }),
+                        deleteWorkspace: kWithRoles.route({
+                            method: 'DELETE',
+                            path: '/workspace',
+                            auth: {
+                                identity: 'member',
+                                ...auth,
+                            },
+                            responses: {
+                                204: z.void(),
+                            },
+                        }),
+                        transfer: kWithRoles.route({
+                            method: 'POST',
+                            path: '/workspace/transfer',
+                            auth: {
+                                identity: 'member',
+                                roles: 'owner',
+                            },
+                            responses: {
+                                204: z.void(),
+                            },
+                        }),
+                    },
+                }),
+            ],
+        }).api;
+    };
+
+    it('checks the permissions and roles each route names', () => {
+        const permissions = Kizuna.permissions({
+            workspace: ['read', 'delete'],
+        });
+        const roles = Kizuna.roles(permissions, {
+            member: {
+                workspace: ['read'],
+            },
+            owner: 'all',
+        });
+        const output = generateKotlinClient(
+            accessContract(roles, {
+                requires: {
+                    workspace: ['delete'],
+                },
+            }),
+            baseConfig
+        );
+        expect(output).toContain('enum class Permission(val wireValue: String)');
+        expect(output).toContain('WORKSPACE_DELETE("workspace:delete")');
+        expect(output).toContain('RouteName.WORKSPACE_DELETE_WORKSPACE -> Permission.WORKSPACE_DELETE in caller.permissions');
+        expect(output).toContain('RouteName.WORKSPACE_TRANSFER -> caller.roles.any { it in listOf(Role.OWNER) }');
+        expect(output).toContain('else -> true');
+    });
+
+    it('emits no Permission for roles without a catalog', () => {
+        const output = generateKotlinClient(accessContract(Kizuna.roles(['member', 'owner']), {}), baseConfig);
+        expect(output).toContain('enum class Role(val wireValue: String)');
+        expect(output).not.toContain('enum class Permission');
+        expect(output).toContain('data class Caller(val roles: List<Role> = emptyList())');
+    });
+
+    it('emits nothing for an API without roles', () => {
+        const output = generateKotlinClient(
+            defineConfig({
+                routes: [
+                    k.routes({
+                        ping: k.route({
+                            method: 'GET',
+                            path: '/ping',
+                            responses: {
+                                204: z.void(),
+                            },
+                        }),
+                    }),
+                ],
+            }).api,
+            baseConfig
+        );
+        expect(output).not.toContain('fun canCall');
     });
 });

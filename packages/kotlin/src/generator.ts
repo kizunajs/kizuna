@@ -28,6 +28,9 @@ import {
     streamMode,
     routeStreams,
     soleStreamResponse,
+    accessCatalogOf,
+    routeAccessOf,
+    type AccessCatalog,
 } from 'kizunajs/generator';
 import type { ApiDefinition } from 'kizunajs';
 import { KotlinWriter, stringLiteral } from './emit.js';
@@ -133,6 +136,10 @@ interface RouteGroup {
 interface ApiPartition {
     flatMethods: RouteMethod[];
     groups: RouteGroup[];
+    /**
+     * Every route the client calls, by its dotted key.
+     */
+    routes: Array<[string, RouteDefinition]>;
 }
 
 interface EmitContext {
@@ -369,6 +376,7 @@ const buildRouteMethod = (
 const kotlinRoutesWalk = (options: KotlinConfig & { registry: TypeRegistry }): GeneratorWalk<ApiPartition> => {
     const flatMethods: RouteMethod[] = [];
     const groupMap = new Map<string, RouteMethod[]>();
+    const routes: Array<[string, RouteDefinition]> = [];
 
     return {
         processRoute({ routeKey, route, deprecated, deprecationMessage }) {
@@ -376,6 +384,7 @@ const kotlinRoutesWalk = (options: KotlinConfig & { registry: TypeRegistry }): G
                 console.warn(`[kizuna/kotlin] Skipping route "${routeKey}": a streamed status beside another 2xx status is not generated.`);
                 return;
             }
+            routes.push([routeKey, route]);
             const dotIndex = routeKey.indexOf('.');
             if (dotIndex !== -1) {
                 const groupKey = routeKey.slice(0, dotIndex);
@@ -402,7 +411,7 @@ const kotlinRoutesWalk = (options: KotlinConfig & { registry: TypeRegistry }): G
                     methods,
                 });
             }
-            return { flatMethods, groups };
+            return { flatMethods, groups, routes };
         },
     };
 };
@@ -621,6 +630,113 @@ const emitEnumClass = (writer: KotlinWriter, name: string, cases: string[], unkn
                 writer.line('encoder.encodeString(value.wireValue)');
             });
         });
+    });
+};
+
+/**
+ * A plain enum of names the API declares, with a lookup from the name a
+ * response carries.
+ */
+const emitNameEnum = (
+    writer: KotlinWriter,
+    name: string,
+    values: readonly string[],
+    description: string,
+    options: {
+        lookup: boolean;
+        constantOf: (value: string) => string;
+    } = {
+        lookup: true,
+        constantOf: enumConstantName,
+    }
+): Map<string, string> => {
+    const { lookup, constantOf } = options;
+    const constants = uniqueNames(values.map(constantOf));
+    writer.blank();
+    writer.docComment(description);
+    writer.block(`enum class ${name}(val wireValue: String)`, () => {
+        values.forEach((value, index) => {
+            const separator = index < values.length - 1 ? ',' : lookup ? ';' : '';
+            writer.line(`${constants[index]!}(${stringLiteral(value)})${separator}`);
+        });
+        if (!lookup) return;
+        writer.blank();
+        writer.block('companion object', () => {
+            writer.docComment(`The ${name} a response names, or \`null\` for a name this client does not know.`);
+            writer.line(`fun fromWireValue(wireValue: String): ${name}? = entries.firstOrNull { it.wireValue == wireValue }`);
+        });
+    });
+    return new Map(values.map((value, index) => [value, constants[index]!]));
+};
+
+/**
+ * `Role`, `Permission`, `RouteName`, `Caller` and `canCall`, which tell an app
+ * whether a caller may call a route before it calls.
+ */
+const emitAccess = (writer: KotlinWriter, catalog: AccessCatalog, routes: ReadonlyArray<[string, RouteDefinition]>): void => {
+    const holdsPermissions = catalog.permissions.length > 0;
+    const roleConstants = emitNameEnum(writer, 'Role', catalog.roles, 'A role a caller holds.');
+    const permissionConstants = holdsPermissions
+        ? emitNameEnum(writer, 'Permission', catalog.permissions, 'A permission a role holds, as `resource:verb`.')
+        : new Map<string, string>();
+    const routeConstants = emitNameEnum(
+        writer,
+        'RouteName',
+        routes.map(([routeKey]) => routeKey),
+        'Every route, by its dotted key.',
+        {
+            lookup: false,
+            constantOf: (routeKey) => enumConstantName(routeKey.replace(/([a-z0-9])([A-Z])/g, '$1_$2')),
+        }
+    );
+
+    writer.blank();
+    writer.docComment('What a caller holds, as the API returns it for the signed-in user.');
+    const fields = [
+        'val roles: List<Role> = emptyList()',
+        ...(holdsPermissions ? ['val permissions: List<Permission> = emptyList()'] : []),
+    ];
+    writer.block(`data class Caller(${fields.join(', ')})`, () => {
+        writer.block('companion object', () => {
+            writer.docComment(
+                'Reads the roles and permissions from their names, as a response carries them. A name this client does not know is left out.'
+            );
+            if (holdsPermissions) {
+                writer.line(
+                    'fun fromNames(roles: List<String>, permissions: List<String> = emptyList()): Caller = Caller(roles.mapNotNull(Role::fromWireValue), permissions.mapNotNull(Permission::fromWireValue))'
+                );
+            } else {
+                writer.line('fun fromNames(roles: List<String>): Caller = Caller(roles.mapNotNull(Role::fromWireValue))');
+            }
+        });
+    });
+
+    const guarded = routes.flatMap(([routeKey, route]) => {
+        const access = routeAccessOf(route);
+        return access === undefined ? [] : [{ constant: routeConstants.get(routeKey)!, access }];
+    });
+
+    writer.blank();
+    writer.docComment(
+        'Whether a caller may call a route, by the roles it accepts and the permissions it requires.\nUse it to hide what the caller cannot do.'
+    );
+    if (guarded.length === 0) {
+        writer.line('fun canCall(caller: Caller, route: RouteName): Boolean = true');
+        return;
+    }
+    writer.block('fun canCall(caller: Caller, route: RouteName): Boolean = when (route)', () => {
+        for (const { constant, access } of guarded) {
+            const checks: string[] = [];
+            if (access.roles !== undefined) {
+                checks.push(
+                    `caller.roles.any { it in listOf(${access.roles.map((role) => `Role.${roleConstants.get(role)}`).join(', ')}) }`
+                );
+            }
+            for (const permission of access.requires ?? [])
+                checks.push(`Permission.${permissionConstants.get(permission)} in caller.permissions`);
+            writer.line(`RouteName.${constant} -> ${checks.join(' && ')}`);
+        }
+        if (guarded.length < routes.length) writer.line('else -> true');
     });
 };
 
@@ -2400,6 +2516,17 @@ const renderKotlinClient = (api: ApiDefinition, partition: ApiPartition, registr
         builderModelNames,
     };
 
+    const catalog = accessCatalogOf(api);
+    if (catalog !== undefined) {
+        for (const name of ['Role', 'Permission', 'RouteName', 'Caller']) {
+            if (topLevelSharedTypes.some((type) => type.name === name)) {
+                throw new Error(
+                    `[kizuna/kotlin] A model is named '${name}', which the client uses for the API's roles. Give the model another title.`
+                );
+            }
+        }
+    }
+
     writer.block(`object ${namespaceName}`, () => {
         if (builderModelNames.size > 0) {
             writer.line('@DslMarker');
@@ -2411,6 +2538,7 @@ const renderKotlinClient = (api: ApiDefinition, partition: ApiPartition, registr
             writer.blank();
             emitBrand(writer, brand);
         }
+        if (catalog !== undefined) emitAccess(writer, catalog, partition.routes);
     });
 
     emitClient(writer, { clientName }, partition, context, typesByOperation, registry);

@@ -20,6 +20,7 @@
         "binary-and-file-schemas",
         "protected-resource-metadata-schema",
         "is-validation-error",
+        "can-call",
         "is-undeclared-response-error",
         "generate-openapi",
         "openapi-plugin",

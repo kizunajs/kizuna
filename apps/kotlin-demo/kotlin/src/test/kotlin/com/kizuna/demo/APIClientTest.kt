@@ -18,6 +18,25 @@ class APIClientTest {
     }
 
     @Test
+    fun testCanCallFollowsWhatEachRoleHolds() {
+        val admin = API.Caller(
+            roles = listOf(API.Role.ADMIN),
+            permissions = listOf(API.Permission.WORKSPACE_READ, API.Permission.INVITE_SEND, API.Permission.INVITE_CANCEL),
+        )
+        assertTrue(API.canCall(admin, API.RouteName.WORKSPACE_MEMBERS_INVITE_MEMBER))
+        assertFalse(API.canCall(admin, API.RouteName.WORKSPACE_DELETE_WORKSPACE))
+        assertTrue(API.canCall(API.Caller(), API.RouteName.HEALTH_CHECK))
+    }
+
+    @Test
+    fun testCallerReadsRoleAndPermissionNames() {
+        val owner = API.Caller.fromNames(listOf("owner"), listOf("workspace:delete", "workspace:archive"))
+        assertEquals(listOf(API.Role.OWNER), owner.roles)
+        assertEquals(listOf(API.Permission.WORKSPACE_DELETE), owner.permissions)
+        assertTrue(API.canCall(owner, API.RouteName.WORKSPACE_DELETE_WORKSPACE))
+    }
+
+    @Test
     fun testListUsersReturnsSeededUsers() = runTest {
         val response = client.users.listUsers {
             query(

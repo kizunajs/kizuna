@@ -1,0 +1,49 @@
+---
+title: canCall
+description: Whether a caller may call a route, by the roles it accepts and the permissions it requires.
+---
+
+Answers whether a caller holds what a route asks for, so a screen can hide what the server would refuse. A generated fetch client exports it when your identities declare [roles](/docs/access-control):
+
+```ts
+import { canCall } from './api-client.generated';
+```
+
+## Parameters
+
+```ts
+canCall(caller: Caller, route: RouteKey): boolean
+```
+
+| Parameter | Type       | Description                                                            |
+| --------- | ---------- | ---------------------------------------------------------------------- |
+| `caller`  | `Caller`   | The `roles` and `permissions` your API returns for the signed-in user. |
+| `route`   | `RouteKey` | The route's dotted key, like `'workspace.deleteWorkspace'`.            |
+
+## What it checks
+
+| The route says    | `canCall` returns `true` when         |
+| ----------------- | ------------------------------------- |
+| `auth: false`     | Always                                |
+| `auth: 'member'`  | Always, since the caller is signed in |
+| `roles: 'owner'`  | The caller holds one of the roles     |
+| `requires: { … }` | The caller holds every permission     |
+
+A route that names both needs both. The server still checks every call.
+
+## Example
+
+```tsx title="src/app/settings/page.tsx"
+import { apiClient } from '@/lib/api-client';
+import { canCall } from '@/lib/api-client.generated';
+
+export default async function SettingsPage() {
+    const result = await apiClient.account.getMe();
+    if (result.status !== 200) return null;
+    const me = result.body;
+
+    return <section>{canCall(me, 'workspace.deleteWorkspace') && <DeleteWorkspaceButton />}</section>;
+}
+```
+
+The Swift and Kotlin clients have the same check as `API.canCall`. See [Who may call a route](/docs/clients/fetch#who-may-call-a-route) in the fetch client guide.

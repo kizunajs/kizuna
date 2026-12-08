@@ -586,6 +586,107 @@ public enum OpenEnumAPI {
             try container.encode(rawValue)
         }
     }
+
+    /// A role a caller holds.
+    public enum Role: String, Codable, Sendable {
+        case admin = "admin"
+        case owner = "owner"
+    }
+
+    /// A permission a role holds, as `resource:verb`.
+    public enum Permission: String, Codable, Sendable {
+        case workspaceRead = "workspace:read"
+        case workspaceDelete = "workspace:delete"
+        case workspaceTransfer = "workspace:transfer"
+        case inviteSend = "invite:send"
+        case inviteCancel = "invite:cancel"
+    }
+
+    /// Every route, by its dotted key.
+    public enum RouteName: String, Sendable, CaseIterable {
+        case usersListUsers = "users.listUsers"
+        case usersExportUsers = "users.exportUsers"
+        case usersUserBadge = "users.userBadge"
+        case usersLastSessionEvent = "users.lastSessionEvent"
+        case usersSearchUsers = "users.searchUsers"
+        case usersGetUser = "users.getUser"
+        case usersUserActivity = "users.userActivity"
+        case usersUserProfile = "users.userProfile"
+        case usersCreateUser = "users.createUser"
+        case usersUpdatePreferences = "users.updatePreferences"
+        case usersDeleteUser = "users.deleteUser"
+        case usersArchiveUser = "users.archiveUser"
+        case usersUploadAvatar = "users.uploadAvatar"
+        case usersPingUser = "users.pingUser"
+        case usersGetMyWork = "users.getMyWork"
+        case usersCheckUser = "users.checkUser"
+        case usersDescribeUsers = "users.describeUsers"
+        case healthCheck = "health.check"
+        case healthVersion = "health.version"
+        case healthReady = "health.ready"
+        case healthHistory = "health.history"
+        case notificationsSendNotification = "notifications.sendNotification"
+        case notificationsWatchNotifications = "notifications.watchNotifications"
+        case notificationsListEvents = "notifications.listEvents"
+        case notificationsValidateConfig = "notifications.validateConfig"
+        case notificationsWebhook = "notifications.webhook"
+        case workspaceGetWorkspace = "workspace.getWorkspace"
+        case workspaceDeleteWorkspace = "workspace.deleteWorkspace"
+        case workspaceTransfer = "workspace.transfer"
+        case workspaceMembersListMembers = "workspace.members.listMembers"
+        case workspaceMembersInviteMember = "workspace.members.inviteMember"
+        case workspaceMembersCancelInvite = "workspace.members.cancelInvite"
+        case workspaceInvitesGetInvite = "workspace.invites.getInvite"
+        case workspaceInvitesAcceptInvite = "workspace.invites.acceptInvite"
+        case assistantReply = "assistant.reply"
+        case assistantChat = "assistant.chat"
+        case assistantToolsGetForecast = "assistant.tools.getForecast"
+        case assistantToolsPlotSignups = "assistant.tools.plotSignups"
+        case assistantToolsCountWords = "assistant.tools.countWords"
+        case assistantNotesList = "assistant.notes.list"
+        case assistantNotesAdd = "assistant.notes.add"
+        case diagnosticsWhoAmI = "diagnostics.whoAmI"
+        case contactSendMessage = "contact.sendMessage"
+        case newsletterSubscribe = "newsletter.subscribe"
+    }
+
+    /// What a caller holds, as the API returns it for the signed-in user.
+    public struct Caller: Sendable, Equatable {
+        /// The roles the caller holds.
+        public var roles: [Role]
+        /// The permissions the caller holds.
+        public var permissions: [Permission]
+
+        public init(roles: [Role] = [], permissions: [Permission] = []) {
+            self.roles = roles
+            self.permissions = permissions
+        }
+
+        /// Reads the roles and permissions from their names, as a response carries them. A name this client does not know is left out.
+        public init(roleNames: [String], permissionNames: [String] = []) {
+            self.roles = roleNames.compactMap(Role.init(rawValue:))
+            self.permissions = permissionNames.compactMap(Permission.init(rawValue:))
+        }
+    }
+
+    /// Whether a caller may call a route, by the roles it accepts and the permissions it requires.
+    /// Use it to hide what the caller cannot do.
+    public static func canCall(_ caller: Caller, _ route: RouteName) -> Bool {
+        switch route {
+        case .workspaceGetWorkspace:
+            return caller.permissions.contains(.workspaceRead)
+        case .workspaceDeleteWorkspace:
+            return caller.permissions.contains(.workspaceDelete)
+        case .workspaceTransfer:
+            return caller.permissions.contains(.workspaceTransfer)
+        case .workspaceMembersInviteMember:
+            return caller.permissions.contains(.inviteSend)
+        case .workspaceMembersCancelInvite:
+            return caller.permissions.contains(.inviteCancel)
+        default:
+            return true
+        }
+    }
 }
 
 public final class OpenEnumAPIClient: Sendable {

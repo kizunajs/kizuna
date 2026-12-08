@@ -57,6 +57,7 @@ export {
     type StreamMode,
 } from './stream.js';
 export { cacheHeaders } from './cache.js';
+export { accessCatalogOf, routeAccessOf, type AccessCatalog, type RouteAccess } from './route-access.js';
 
 export {
     resolveResponseBody,

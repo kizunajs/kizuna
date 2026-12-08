@@ -17,6 +17,9 @@ import {
     type StreamMode,
     listedRoutes,
     validatesRequest,
+    accessCatalogOf,
+    routeAccessOf,
+    type AccessCatalog,
 } from 'kizunajs/generator';
 import { runtimeSource } from './runtime.js';
 import { TypeCollector, docComment, sampleObject, sampleValue, typeOf } from './zod-to-typescript.js';
@@ -51,6 +54,8 @@ const indent = (text: string, depth = 1): string =>
         .split('\n')
         .map((line) => (line.length > 0 ? '    '.repeat(depth) + line : line))
         .join('\n');
+
+const quoted = (value: string): string => `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 
 const pathParamNames = (path: string): string[] => [...path.matchAll(/:([A-Za-z0-9_]+)/g)].map((match) => match[1] ?? '');
 
@@ -254,12 +259,17 @@ interface TreeEmit {
     signatures: string;
     table: string;
     declarations: string[];
+    /**
+     * Every route the tree holds, by its dotted key.
+     */
+    routes: Array<[string, RouteDefinition]>;
 }
 
 const emitTree = (routes: Routes, prefix: string, collector: TypeCollector, namespaceName: string): TreeEmit => {
     const signatures: string[] = [];
     const tables: string[] = [];
     const declarations: string[] = [];
+    const walked: Array<[string, RouteDefinition]> = [];
 
     for (const key of Object.keys(routes)) {
         const node = routes[key];
@@ -270,6 +280,7 @@ const emitTree = (routes: Routes, prefix: string, collector: TypeCollector, name
             signatures.push(emitted.signature);
             tables.push(emitted.table);
             declarations.push(emitted.declaration);
+            walked.push([routeKey, node]);
             continue;
         }
 
@@ -278,6 +289,7 @@ const emitTree = (routes: Routes, prefix: string, collector: TypeCollector, name
             signatures.push(`${key}: {\n${indent(group.signatures)}\n};`);
             tables.push(`${key}: {\n${indent(group.table)}\n},`);
             declarations.push(...group.declarations);
+            walked.push(...group.routes);
         }
     }
 
@@ -285,7 +297,84 @@ const emitTree = (routes: Routes, prefix: string, collector: TypeCollector, name
         signatures: signatures.join('\n'),
         table: tables.join('\n'),
         declarations,
+        routes: walked,
     };
+};
+
+/**
+ * The `Role` and `Permission` types an API with roles adds to the namespace.
+ */
+const emitAccessTypes = (catalog: AccessCatalog): string[] => {
+    const types = [
+        `${docComment(['A role a caller holds.'])}export type Role = ${catalog.roles.map((role) => JSON.stringify(role)).join(' | ')};`,
+    ];
+    if (catalog.permissions.length > 0) {
+        types.push(
+            `${docComment(['A permission a role holds, as `resource:verb`.'])}export type Permission = ${catalog.permissions.map((permission) => JSON.stringify(permission)).join(' | ')};`
+        );
+    }
+    return types;
+};
+
+/**
+ * `RouteKey`, `Caller` and `canCall`, which tell an app whether a caller may
+ * call a route before it calls.
+ */
+const emitCanCall = (catalog: AccessCatalog, routes: ReadonlyArray<[string, RouteDefinition]>, namespaceName: string): string => {
+    const holdsPermissions = catalog.permissions.length > 0;
+    const rules = routes.flatMap(([routeKey, route]) => {
+        const access = routeAccessOf(route);
+        if (access === undefined) return [];
+        const fields: string[] = [];
+        if (access.roles !== undefined) fields.push(`roles: [\n${indent(access.roles.map((role) => `${quoted(role)},`).join('\n'))}\n],`);
+        if (access.requires !== undefined) {
+            fields.push(`requires: [\n${indent(access.requires.map((permission) => `${quoted(permission)},`).join('\n'))}\n],`);
+        }
+        return [`${quoted(routeKey)}: {\n${indent(fields.join('\n'))}\n},`];
+    });
+    const [example] = routes.find(([, route]) => routeAccessOf(route) !== undefined) ?? routes[0] ?? ['health.getHealth'];
+    const ruleType = holdsPermissions
+        ? `{\n    roles?: readonly ${namespaceName}.Role[];\n    requires?: readonly ${namespaceName}.Permission[];\n}`
+        : `{\n    roles?: readonly ${namespaceName}.Role[];\n}`;
+    const permissionCheck = holdsPermissions
+        ? '\n    return (rule.requires ?? []).every((permission) => caller.permissions?.includes(permission) === true);'
+        : '\n    return true;';
+
+    return `
+${docComment(['Every route, by its dotted key.'])}export type RouteKey =
+${indent(routes.map(([routeKey]) => `| ${quoted(routeKey)}`).join('\n'))};
+
+${docComment(['What a caller holds, as the API returns it for the signed-in user.'])}export interface Caller {
+${indent(
+    [
+        `${docComment(['The roles the caller holds.'])}roles?: readonly ${namespaceName}.Role[];`,
+        ...(holdsPermissions
+            ? [`${docComment(['The permissions the caller holds.'])}permissions?: readonly ${namespaceName}.Permission[];`]
+            : []),
+    ].join('\n')
+)}
+}
+
+const access: {
+    readonly [Route in RouteKey]?: ${indent(ruleType).trimStart()};
+} = {
+${indent(rules.join('\n'))}
+};
+
+${docComment([
+    'Whether a caller may call a route, by the roles it accepts and the',
+    'permissions it requires. Use it to hide what the caller cannot do.',
+    '',
+    '@example',
+    `if (canCall(me, ${quoted(example)})) {`,
+    '    showButton();',
+    '}',
+])}export const canCall = (caller: Caller, route: RouteKey): boolean => {
+    const rule = access[route];
+    if (rule === undefined) return true;
+    if (rule.roles !== undefined && !rule.roles.some((role) => caller.roles?.includes(role) === true)) return false;${permissionCheck}
+};
+`;
 };
 
 /**
@@ -383,7 +472,20 @@ export const generateFetchClient = (contract: ApiDefinition, options: FetchClien
         return `${doc}export type ${model.name} = ${model.body};`;
     });
 
-    const api = [...models, ...tree.declarations].join('\n\n');
+    const catalog = accessCatalogOf(contract);
+    if (catalog !== undefined) {
+        for (const name of ['Role', 'Permission']) {
+            if (collector.all().some((model) => model.name === name)) {
+                throw new Error(
+                    `@kizunajs/fetch: a model is named '${name}', which the client uses for the API's roles. Give the model another title.`
+                );
+            }
+        }
+    }
+    const accessTypes = catalog === undefined ? [] : emitAccessTypes(catalog);
+    const canCall = catalog === undefined ? '' : emitCanCall(catalog, tree.routes, namespaceName);
+
+    const api = [...models, ...accessTypes, ...tree.declarations].join('\n\n');
     const brands = emitBrandConstructors(collector, namespaceName);
     const guards = collector.all().some((model) => model.name === 'ValidationError') ? emitValidationGuard(namespaceName) : '';
 
@@ -409,7 +511,7 @@ ${indent(tree.signatures)}
 const routes: GeneratedRoutes = {
 ${indent(tree.table)}
 };
-${brands}${guards}
+${canCall}${brands}${guards}
 ${
     requestContext === undefined
         ? `/**

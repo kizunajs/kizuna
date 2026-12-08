@@ -566,6 +566,55 @@ listProjects: async ({ auth }) => ({
 
 An OAuth token's scopes are permissions. The guard returns them as `permissions`, and `requires` checks them like any other. See [OAuth](/docs/oauth).
 
+## In the client
+
+The generated clients know the roles and permissions each route asks for. Return them for the signed-in user from a route of your own, using the catalog's schemas:
+
+```ts title="src/routes/account.ts"
+getMe: k
+    .route({
+        method: 'GET',
+        path: '/me',
+        auth: 'member',
+        responses: {
+            200: z.object({
+                roles: z.array(roles.schema),
+                permissions: z.array(permissions.schema),
+            }),
+        },
+    })
+    .handler(({ auth }) => ({
+        status: 200,
+        body: {
+            roles: [auth.member.role].flat(),
+            permissions: auth.member.permissions,
+        },
+    })),
+```
+
+The client's `canCall` then answers whether that caller may call a route, so a screen hides what the server would refuse:
+
+```tsx title="src/app/settings/page.tsx"
+import { apiClient } from '@/lib/api-client';
+import { canCall } from '@/lib/api-client.generated';
+
+export default async function SettingsPage() {
+    const result = await apiClient.account.getMe();
+    if (result.status !== 200) return null;
+    const me = result.body;
+
+    return <section>{canCall(me, 'workspace.deleteWorkspace') && <DeleteWorkspaceButton />}</section>;
+}
+```
+
+When a route's `requires` changes, the button follows on the next `kizuna generate`.
+
+A role can change while the app is open, and an installed app keeps the rules it was built with. The server still refuses what the caller may not do, so load `me` again after a `403` and when the app comes back to the foreground.
+
+`canCall` knows the route, not the row. Whether a row is the caller's stays with the server, which sends a field like `canEdit` on each row.
+
+See the [fetch](/docs/clients/fetch#who-may-call-a-route), [Swift](/docs/clients/swift#who-may-call-a-route) and [Kotlin](/docs/clients/kotlin#who-may-call-a-route) clients.
+
 ## What it drives
 
 `defineConfig` puts `401` and `403` on every route this map guards, as [Problem Details](/docs/reference/problem-details-schema), both `no-store`. A public route gets neither:
@@ -598,6 +647,7 @@ paths:
 
 - [`Kizuna.roles`](/docs/reference/kizuna-roles)
 - [`Kizuna.permissions`](/docs/reference/kizuna-permissions)
+- [`canCall`](/docs/reference/can-call)
 - [`k.route`](/docs/reference/k-route)
 - [`defineConfig`](/docs/reference/define-config)
 - [Authentication](/docs/authentication)

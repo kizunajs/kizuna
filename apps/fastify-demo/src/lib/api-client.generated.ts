@@ -205,6 +205,16 @@ export namespace API {
         }>;
     };
 
+    /**
+     * A role a caller holds.
+     */
+    export type Role = "admin" | "owner";
+
+    /**
+     * A permission a role holds, as `resource:verb`.
+     */
+    export type Permission = "workspace:read" | "workspace:delete" | "workspace:transfer" | "invite:send" | "invite:cancel";
+
     export namespace UsersListUsers {
         export type Query = {
             /**
@@ -1837,6 +1847,116 @@ const routes: GeneratedRoutes = {
             },
         },
     },
+};
+
+/**
+ * Every route, by its dotted key.
+ */
+export type RouteKey =
+    | 'users.listUsers'
+    | 'users.exportUsers'
+    | 'users.userBadge'
+    | 'users.lastSessionEvent'
+    | 'users.searchUsers'
+    | 'users.getUser'
+    | 'users.userActivity'
+    | 'users.userProfile'
+    | 'users.createUser'
+    | 'users.updatePreferences'
+    | 'users.deleteUser'
+    | 'users.archiveUser'
+    | 'users.uploadAvatar'
+    | 'users.pingUser'
+    | 'users.getMyWork'
+    | 'users.checkUser'
+    | 'users.describeUsers'
+    | 'health.check'
+    | 'health.version'
+    | 'health.ready'
+    | 'health.history'
+    | 'notifications.sendNotification'
+    | 'notifications.watchNotifications'
+    | 'notifications.listEvents'
+    | 'notifications.validateConfig'
+    | 'notifications.webhook'
+    | 'workspace.getWorkspace'
+    | 'workspace.deleteWorkspace'
+    | 'workspace.transfer'
+    | 'workspace.members.listMembers'
+    | 'workspace.members.inviteMember'
+    | 'workspace.members.cancelInvite'
+    | 'workspace.invites.getInvite'
+    | 'workspace.invites.acceptInvite'
+    | 'assistant.reply'
+    | 'assistant.chat'
+    | 'assistant.tools.getForecast'
+    | 'assistant.tools.plotSignups'
+    | 'assistant.tools.countWords'
+    | 'assistant.notes.list'
+    | 'assistant.notes.add'
+    | 'diagnostics.whoAmI';
+
+/**
+ * What a caller holds, as the API returns it for the signed-in user.
+ */
+export interface Caller {
+    /**
+     * The roles the caller holds.
+     */
+    roles?: readonly API.Role[];
+    /**
+     * The permissions the caller holds.
+     */
+    permissions?: readonly API.Permission[];
+}
+
+const access: {
+    readonly [Route in RouteKey]?: {
+        roles?: readonly API.Role[];
+        requires?: readonly API.Permission[];
+    };
+} = {
+    'workspace.getWorkspace': {
+        requires: [
+            'workspace:read',
+        ],
+    },
+    'workspace.deleteWorkspace': {
+        requires: [
+            'workspace:delete',
+        ],
+    },
+    'workspace.transfer': {
+        requires: [
+            'workspace:transfer',
+        ],
+    },
+    'workspace.members.inviteMember': {
+        requires: [
+            'invite:send',
+        ],
+    },
+    'workspace.members.cancelInvite': {
+        requires: [
+            'invite:cancel',
+        ],
+    },
+};
+
+/**
+ * Whether a caller may call a route, by the roles it accepts and the
+ * permissions it requires. Use it to hide what the caller cannot do.
+ *
+ * @example
+ * if (canCall(me, 'workspace.getWorkspace')) {
+ *     showButton();
+ * }
+ */
+export const canCall = (caller: Caller, route: RouteKey): boolean => {
+    const rule = access[route];
+    if (rule === undefined) return true;
+    if (rule.roles !== undefined && !rule.roles.some((role) => caller.roles?.includes(role) === true)) return false;
+    return (rule.requires ?? []).every((permission) => caller.permissions?.includes(permission) === true);
 };
 
 /**

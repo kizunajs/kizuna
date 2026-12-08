@@ -8,6 +8,7 @@ import {
     type RequestContext as RequiredRequestContext,
 } from './generated/required-context.js';
 import { createClient as createSecuredClient } from './generated/secured.js';
+import { canCall, type RouteKey as AccessRouteKey } from './generated/access.js';
 
 const client = createClient({
     baseUrl: 'http://localhost:3000',
@@ -546,4 +547,27 @@ test('a refusal carries the body the contract declared under guardSchema', async
     if (response.status === 401) {
         expectTypeOf(response.body.code).toEqualTypeOf<'expired_token' | 'forbidden' | undefined>();
     }
+});
+
+test('canCall takes a route key and the permissions the API declares', () => {
+    expectTypeOf(canCall).parameter(1).toEqualTypeOf<AccessRouteKey>();
+
+    canCall(
+        {
+            roles: ['owner'],
+            permissions: ['workspace:delete'],
+        },
+        'workspace.deleteWorkspace'
+    );
+
+    // @ts-expect-error a route the API does not have
+    canCall({}, 'workspace.deleteWorkspaces');
+
+    canCall(
+        {
+            // @ts-expect-error a permission the API does not declare
+            permissions: ['workspace:archive'],
+        },
+        'workspace.deleteWorkspace'
+    );
 });

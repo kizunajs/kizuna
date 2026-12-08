@@ -362,6 +362,31 @@ if (result.status === 403) {
 }
 ```
 
+## Who may call a route
+
+When your identities declare [roles](/docs/access-control), the client knows the roles and permissions each route asks for. `canCall` answers whether a caller holds them, so a screen can hide a button the server would refuse:
+
+```tsx title="src/app/settings/page.tsx"
+import { apiClient } from '@/lib/api-client';
+import { canCall } from '@/lib/api-client.generated';
+
+export default async function SettingsPage() {
+    const result = await apiClient.account.getMe();
+    if (result.status !== 200) return null;
+    const me = result.body;
+
+    return <section>{canCall(me, 'workspace.deleteWorkspace') && <DeleteWorkspaceButton />}</section>;
+}
+```
+
+`me` is what your API returns for the signed-in user, with its `roles` and `permissions`, here from a `getMe` route like the one in [Access Control](/docs/access-control#in-the-client). The route is its dotted key, and a key the API does not have does not compile. The server still checks every call, so load `me` again after a `403`.
+
+A screen that covers several routes checks a permission, which the client types as `API.Permission`:
+
+```ts
+const showsInvites = me.permissions.includes('invite:send');
+```
+
 ## React Native
 
 The client works in Expo and in bare React Native, importing the [same generated client](/docs/project-structure) as your website.
@@ -530,6 +555,8 @@ const routes: GeneratedRoutes = {
 
 That is all the code below it reads. The types above it are erased at build time.
 
+An API with [roles](/docs/access-control) also ships the roles and permissions each route asks for, which [`canCall`](#who-may-call-a-route) reads. The OpenAPI document already publishes them, as `x-kizuna-roles` and `x-kizuna-requires`.
+
 `kizuna generate` writes the table and the code that reads it into one file, so the two always come from the same release. Upgrading kizuna changes the client only when you regenerate it.
 
 ## Keeping it current
@@ -539,5 +566,6 @@ The file can fall behind your routes, and it fails loudly when it does: add a ro
 ## Reference
 
 - [`isValidationError`](/docs/reference/is-validation-error)
+- [`canCall`](/docs/reference/can-call)
 - [`k.requestContext()`](/docs/reference/k-request-context)
 - [Configuration](/docs/config)

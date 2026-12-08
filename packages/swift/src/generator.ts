@@ -30,6 +30,9 @@ import {
     streamMode,
     routeStreams,
     soleStreamResponse,
+    accessCatalogOf,
+    routeAccessOf,
+    type AccessCatalog,
 } from 'kizunajs/generator';
 import type { ApiDefinition } from 'kizunajs';
 import { SwiftWriter, stringLiteral } from './emit.js';
@@ -127,6 +130,10 @@ interface RouteGroup {
 interface RoutesPartition {
     flatMethods: RouteMethod[];
     groups: RouteGroup[];
+    /**
+     * Every route the client calls, by its dotted key.
+     */
+    routes: Array<[string, RouteDefinition]>;
 }
 
 interface EmitContext {
@@ -371,6 +378,7 @@ const buildRouteMethod = (
 const swiftRoutesWalk = (options: SwiftConfig & { registry: TypeRegistry }): GeneratorWalk<RoutesPartition> => {
     const flatMethods: RouteMethod[] = [];
     const groupMap = new Map<string, RouteMethod[]>();
+    const routes: Array<[string, RouteDefinition]> = [];
 
     return {
         processRoute({ routeKey, route, deprecated, deprecationMessage }) {
@@ -378,6 +386,7 @@ const swiftRoutesWalk = (options: SwiftConfig & { registry: TypeRegistry }): Gen
                 console.warn(`[kizuna/swift] Skipping route "${routeKey}": a streamed status beside another 2xx status is not generated.`);
                 return;
             }
+            routes.push([routeKey, route]);
             const dotIndex = routeKey.indexOf('.');
             if (dotIndex !== -1) {
                 const groupKey = routeKey.slice(0, dotIndex);
@@ -404,9 +413,98 @@ const swiftRoutesWalk = (options: SwiftConfig & { registry: TypeRegistry }): Gen
                     methods,
                 });
             }
-            return { flatMethods, groups };
+            return { flatMethods, groups, routes };
         },
     };
+};
+
+/**
+ * The Swift name of a route's case in `RouteName`, `workspaceMembersInviteMember`.
+ */
+const routeCaseName = (routeKey: string): string =>
+    routeKey
+        .split('.')
+        .map((segment, index) => (index === 0 ? segment : toPascalCase(segment)))
+        .join('');
+
+/**
+ * `Role`, `Permission`, `RouteName`, `Caller` and `canCall`, which tell an app
+ * whether a caller may call a route before it calls.
+ */
+const emitAccess = (writer: SwiftWriter, catalog: AccessCatalog, routes: ReadonlyArray<[string, RouteDefinition]>): void => {
+    const holdsPermissions = catalog.permissions.length > 0;
+    const roleCases = new Map(catalog.roles.map((role, index) => [role, escapeKeyword(enumCaseNames(catalog.roles)[index]!)]));
+    const permissionCases = new Map(
+        catalog.permissions.map((permission, index) => [permission, escapeKeyword(enumCaseNames(catalog.permissions)[index]!)])
+    );
+    const routeCases = uniqueNames(routes.map(([routeKey]) => routeCaseName(routeKey))).map(escapeKeyword);
+
+    emitStringEnum(writer, 'Role', catalog.roles, false, 'A role a caller holds.');
+    if (holdsPermissions)
+        emitStringEnum(writer, 'Permission', catalog.permissions, false, 'A permission a role holds, as `resource:verb`.');
+
+    writer.blank();
+    writer.docComment('Every route, by its dotted key.');
+    writer.block('public enum RouteName: String, Sendable, CaseIterable', () => {
+        routes.forEach(([routeKey], index) => writer.line(`case ${routeCases[index]} = ${stringLiteral(routeKey)}`));
+    });
+
+    writer.blank();
+    writer.docComment('What a caller holds, as the API returns it for the signed-in user.');
+    writer.block('public struct Caller: Sendable, Equatable', () => {
+        writer.docComment('The roles the caller holds.');
+        writer.line('public var roles: [Role]');
+        if (holdsPermissions) {
+            writer.docComment('The permissions the caller holds.');
+            writer.line('public var permissions: [Permission]');
+        }
+        writer.blank();
+        writer.block(`public init(roles: [Role] = []${holdsPermissions ? ', permissions: [Permission] = []' : ''})`, () => {
+            writer.line('self.roles = roles');
+            if (holdsPermissions) writer.line('self.permissions = permissions');
+        });
+        writer.blank();
+        writer.docComment(
+            'Reads the roles and permissions from their names, as a response carries them. A name this client does not know is left out.'
+        );
+        writer.block(`public init(roleNames: [String]${holdsPermissions ? ', permissionNames: [String] = []' : ''})`, () => {
+            writer.line('self.roles = roleNames.compactMap(Role.init(rawValue:))');
+            if (holdsPermissions) writer.line('self.permissions = permissionNames.compactMap(Permission.init(rawValue:))');
+        });
+    });
+
+    const guarded = routes.flatMap(([, route], index) => {
+        const access = routeAccessOf(route);
+        return access === undefined ? [] : [{ caseName: routeCases[index]!, access }];
+    });
+
+    writer.blank();
+    writer.docComment(
+        'Whether a caller may call a route, by the roles it accepts and the permissions it requires.\nUse it to hide what the caller cannot do.'
+    );
+    writer.block('public static func canCall(_ caller: Caller, _ route: RouteName) -> Bool', () => {
+        if (guarded.length === 0) {
+            writer.line('true');
+            return;
+        }
+        writer.line('switch route {');
+        for (const { caseName, access } of guarded) {
+            writer.line(`case .${caseName}:`);
+            const checks: string[] = [];
+            if (access.roles !== undefined) {
+                checks.push(
+                    `caller.roles.contains(where: { [${access.roles.map((role) => `.${roleCases.get(role)}`).join(', ')}].contains($0) })`
+                );
+            }
+            for (const permission of access.requires ?? []) checks.push(`caller.permissions.contains(.${permissionCases.get(permission)})`);
+            writer.indent(() => writer.line(`return ${checks.join(' && ')}`));
+        }
+        if (guarded.length < routes.length) {
+            writer.line('default:');
+            writer.indent(() => writer.line('return true'));
+        }
+        writer.line('}');
+    });
 };
 
 const SWIFT_KEYWORDS = new Set([
@@ -2683,12 +2781,24 @@ const renderSwiftClient = (api: ApiDefinition, partition: RoutesPartition, regis
         requestContextFields,
     };
 
+    const catalog = accessCatalogOf(api);
+    if (catalog !== undefined) {
+        for (const name of ['Role', 'Permission', 'RouteName', 'Caller']) {
+            if (topLevelSharedTypes.some((type) => type.name === name)) {
+                throw new Error(
+                    `[kizuna/swift] A model is named '${name}', which the client uses for the API's roles. Give the model another title.`
+                );
+            }
+        }
+    }
+
     writer.block(`public enum ${namespaceName}`, () => {
         emitTypes(writer, topLevelSharedTypes, context, ownedTypeMap, ownedTypeLookup);
         for (const brand of registry.allBrands()) {
             writer.blank();
             emitBrand(writer, brand);
         }
+        if (catalog !== undefined) emitAccess(writer, catalog, partition.routes);
     });
 
     emitClient(writer, { clientName, anyCodable: registry.usesAnyCodable }, partition, context, typesByOperation);

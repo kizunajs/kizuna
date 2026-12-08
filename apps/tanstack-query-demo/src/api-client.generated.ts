@@ -93,6 +93,11 @@ export namespace API {
         text: string;
     };
 
+    export type TextFilter = {
+        equals?: string;
+        contains?: string;
+    };
+
     /**
      * A user in the system
      */
@@ -178,6 +183,13 @@ export namespace API {
         reason: "signed_out" | "session_expired";
     };
 
+    export type UserWhere = {
+        name?: TextFilter;
+        email?: TextFilter;
+        and?: Array<UserWhere>;
+        or?: Array<UserWhere>;
+    };
+
     /**
      * RFC 9457 Problem Details error response for validation failures.
      */
@@ -192,6 +204,16 @@ export namespace API {
             message: string;
         }>;
     };
+
+    /**
+     * A role a caller holds.
+     */
+    export type Role = "admin" | "owner";
+
+    /**
+     * A permission a role holds, as `resource:verb`.
+     */
+    export type Permission = "workspace:read" | "workspace:delete" | "workspace:transfer" | "invite:send" | "invite:cancel";
 
     export namespace UsersListUsers {
         export type Query = {
@@ -209,6 +231,7 @@ export namespace API {
              * 10
              */
             limit?: number;
+            where?: UserWhere;
         };
 
         export type Result =
@@ -231,7 +254,8 @@ export namespace API {
 
         export type Result =
             | { status: 200; body: Uint8Array; headers: Record<string, string> }
-            | { status: 404; body: ProblemDetails; headers: Record<string, string> };
+            | { status: 404; body: ProblemDetails; headers: Record<string, string> }
+            | { status: 400; body: ValidationError; headers: Record<string, string> };
     }
 
     export namespace UsersLastSessionEvent {
@@ -241,7 +265,8 @@ export namespace API {
 
         export type Result =
             | { status: 200; body: UserSessionEvent; headers: Record<string, string> }
-            | { status: 404; body: ProblemDetails; headers: Record<string, string> };
+            | { status: 404; body: ProblemDetails; headers: Record<string, string> }
+            | { status: 400; body: ValidationError; headers: Record<string, string> };
     }
 
     export namespace UsersSearchUsers {
@@ -272,7 +297,8 @@ export namespace API {
             | { status: 200; body: User; headers: {
                 "x-request-id"?: string;
             } }
-            | { status: 404; body: ProblemDetails; headers: Record<string, string> };
+            | { status: 404; body: ProblemDetails; headers: Record<string, string> }
+            | { status: 400; body: ValidationError; headers: Record<string, string> };
     }
 
     export namespace UsersUserActivity {
@@ -287,7 +313,8 @@ export namespace API {
                 year: number;
                 events: number;
             }; headers: Record<string, string> }
-            | { status: 404; body: ProblemDetails; headers: Record<string, string> };
+            | { status: 404; body: ProblemDetails; headers: Record<string, string> }
+            | { status: 400; body: ValidationError; headers: Record<string, string> };
     }
 
     export namespace UsersUserProfile {
@@ -297,7 +324,8 @@ export namespace API {
 
         export type Result =
             | { status: 200; body: User; headers: Record<string, string> }
-            | { status: 404; body: ProblemDetails; headers: Record<string, string> };
+            | { status: 404; body: ProblemDetails; headers: Record<string, string> }
+            | { status: 400; body: ValidationError; headers: Record<string, string> };
     }
 
     export namespace UsersCreateUser {
@@ -329,7 +357,8 @@ export namespace API {
             | { status: 200; body: {
                 success: boolean;
             }; headers: Record<string, string> }
-            | { status: 404; body: ProblemDetails; headers: Record<string, string> };
+            | { status: 404; body: ProblemDetails; headers: Record<string, string> }
+            | { status: 400; body: ValidationError; headers: Record<string, string> };
     }
 
     export namespace UsersArchiveUser {
@@ -345,7 +374,8 @@ export namespace API {
             | { status: 201; body: {
                 archivedAt: string;
                 userId: UserId;
-            }; headers: Record<string, string> };
+            }; headers: Record<string, string> }
+            | { status: 400; body: ValidationError; headers: Record<string, string> };
     }
 
     export namespace UsersUploadAvatar {
@@ -390,7 +420,8 @@ export namespace API {
             | { status: 200; body: {
                 exists: boolean;
             }; headers: Record<string, string> }
-            | { status: 404; body: ProblemDetails; headers: Record<string, string> };
+            | { status: 404; body: ProblemDetails; headers: Record<string, string> }
+            | { status: 400; body: ValidationError; headers: Record<string, string> };
     }
 
     export namespace UsersDescribeUsers {
@@ -1438,6 +1469,7 @@ const routes: GeneratedRoutes = {
             responses: {
                 200: { read: 'bytes' },
                 404: {},
+                400: {},
             },
         },
         lastSessionEvent: {
@@ -1446,6 +1478,7 @@ const routes: GeneratedRoutes = {
             responses: {
                 200: {},
                 404: {},
+                400: {},
             },
         },
         searchUsers: {
@@ -1462,6 +1495,7 @@ const routes: GeneratedRoutes = {
             responses: {
                 200: {},
                 404: {},
+                400: {},
             },
         },
         userActivity: {
@@ -1470,6 +1504,7 @@ const routes: GeneratedRoutes = {
             responses: {
                 200: {},
                 404: {},
+                400: {},
             },
         },
         userProfile: {
@@ -1478,6 +1513,7 @@ const routes: GeneratedRoutes = {
             responses: {
                 200: {},
                 404: {},
+                400: {},
             },
         },
         createUser: {
@@ -1502,6 +1538,7 @@ const routes: GeneratedRoutes = {
             responses: {
                 200: {},
                 404: {},
+                400: {},
             },
         },
         archiveUser: {
@@ -1510,6 +1547,7 @@ const routes: GeneratedRoutes = {
             responses: {
                 200: {},
                 201: {},
+                400: {},
             },
         },
         uploadAvatar: {
@@ -1543,6 +1581,7 @@ const routes: GeneratedRoutes = {
             responses: {
                 200: {},
                 404: {},
+                400: {},
             },
         },
         describeUsers: {
@@ -1781,6 +1820,115 @@ const routes: GeneratedRoutes = {
 };
 
 /**
+ * Every route, by its dotted key.
+ */
+export type RouteKey =
+    | 'users.listUsers'
+    | 'users.exportUsers'
+    | 'users.userBadge'
+    | 'users.lastSessionEvent'
+    | 'users.searchUsers'
+    | 'users.getUser'
+    | 'users.userActivity'
+    | 'users.userProfile'
+    | 'users.createUser'
+    | 'users.updatePreferences'
+    | 'users.deleteUser'
+    | 'users.archiveUser'
+    | 'users.uploadAvatar'
+    | 'users.pingUser'
+    | 'users.getMyWork'
+    | 'users.checkUser'
+    | 'users.describeUsers'
+    | 'health.check'
+    | 'health.version'
+    | 'health.ready'
+    | 'health.history'
+    | 'notifications.sendNotification'
+    | 'notifications.watchNotifications'
+    | 'notifications.listEvents'
+    | 'notifications.validateConfig'
+    | 'notifications.webhook'
+    | 'workspace.getWorkspace'
+    | 'workspace.deleteWorkspace'
+    | 'workspace.transfer'
+    | 'workspace.members.listMembers'
+    | 'workspace.members.inviteMember'
+    | 'workspace.members.cancelInvite'
+    | 'workspace.invites.getInvite'
+    | 'workspace.invites.acceptInvite'
+    | 'assistant.reply'
+    | 'assistant.chat'
+    | 'assistant.tools.getForecast'
+    | 'assistant.tools.plotSignups'
+    | 'assistant.tools.countWords'
+    | 'assistant.notes.list'
+    | 'assistant.notes.add';
+
+/**
+ * What a caller holds, as the API returns it for the signed-in user.
+ */
+export interface Caller {
+    /**
+     * The roles the caller holds.
+     */
+    roles?: readonly API.Role[];
+    /**
+     * The permissions the caller holds.
+     */
+    permissions?: readonly API.Permission[];
+}
+
+const access: {
+    readonly [Route in RouteKey]?: {
+        roles?: readonly API.Role[];
+        requires?: readonly API.Permission[];
+    };
+} = {
+    'workspace.getWorkspace': {
+        requires: [
+            'workspace:read',
+        ],
+    },
+    'workspace.deleteWorkspace': {
+        requires: [
+            'workspace:delete',
+        ],
+    },
+    'workspace.transfer': {
+        requires: [
+            'workspace:transfer',
+        ],
+    },
+    'workspace.members.inviteMember': {
+        requires: [
+            'invite:send',
+        ],
+    },
+    'workspace.members.cancelInvite': {
+        requires: [
+            'invite:cancel',
+        ],
+    },
+};
+
+/**
+ * Whether a caller may call a route, by the roles it accepts and the
+ * permissions it requires. Use it to hide what the caller cannot do.
+ *
+ * @example
+ * if (canCall(me, 'workspace.getWorkspace')) {
+ *     showButton();
+ * }
+ */
+export const canCall = (caller: Caller, route: RouteKey): boolean => {
+    const rule = access[route];
+    if (rule === undefined) return true;
+    if (rule.roles !== undefined && !rule.roles.some((role) => caller.roles?.includes(role) === true)) return false;
+    return (rule.requires ?? []).every((permission) => caller.permissions?.includes(permission) === true);
+};
+
+/**
  * Brands a value from outside the API, like a URL segment, as `API.UserId`. A value from a response is branded already.
  *
  * @example
@@ -1939,13 +2087,32 @@ const buildPath = (path: string, params: Record<string, unknown> = {}): string =
         return encodeURIComponent(serializeValue(value));
     });
 
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date);
+
 /**
- * An array repeats its key, and an undefined or null field is left out.
+ * JSON with every object's keys in order so one value always gives one URL.
+ */
+const sortedJson = (value: unknown): string =>
+    JSON.stringify(value, (_, inner: unknown) => {
+        if (!isPlainObject(inner)) return inner;
+        const keys = Object.keys(inner).sort();
+        return Object.fromEntries(keys.map((key) => [key, inner[key]]));
+    });
+
+const isText = (value: unknown): boolean => !isPlainObject(value) && !Array.isArray(value);
+
+/**
+ * A list of values repeats its key and anything else travels as one JSON text. An undefined or null field is left out.
  */
 const buildSearchParams = (fields: Record<string, unknown>): URLSearchParams => {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(fields)) {
         if (value === undefined || value === null) continue;
+        if (Array.isArray(value) ? !value.every(isText) : !isText(value)) {
+            params.append(key, sortedJson(value));
+            continue;
+        }
         for (const item of Array.isArray(value) ? value : [value]) params.append(key, serializeValue(item));
     }
     return params;

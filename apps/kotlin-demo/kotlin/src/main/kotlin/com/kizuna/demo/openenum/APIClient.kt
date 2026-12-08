@@ -387,6 +387,100 @@ object OpenEnumAPI {
     value class UserId(val value: String) {
         override fun toString(): String = value
     }
+
+    /** A role a caller holds. */
+    enum class Role(val wireValue: String) {
+        ADMIN("admin"),
+        OWNER("owner");
+
+        companion object {
+            /** The Role a response names, or `null` for a name this client does not know. */
+            fun fromWireValue(wireValue: String): Role? = entries.firstOrNull { it.wireValue == wireValue }
+        }
+    }
+
+    /** A permission a role holds, as `resource:verb`. */
+    enum class Permission(val wireValue: String) {
+        WORKSPACE_READ("workspace:read"),
+        WORKSPACE_DELETE("workspace:delete"),
+        WORKSPACE_TRANSFER("workspace:transfer"),
+        INVITE_SEND("invite:send"),
+        INVITE_CANCEL("invite:cancel");
+
+        companion object {
+            /** The Permission a response names, or `null` for a name this client does not know. */
+            fun fromWireValue(wireValue: String): Permission? = entries.firstOrNull { it.wireValue == wireValue }
+        }
+    }
+
+    /** Every route, by its dotted key. */
+    enum class RouteName(val wireValue: String) {
+        USERS_LIST_USERS("users.listUsers"),
+        USERS_EXPORT_USERS("users.exportUsers"),
+        USERS_USER_BADGE("users.userBadge"),
+        USERS_LAST_SESSION_EVENT("users.lastSessionEvent"),
+        USERS_SEARCH_USERS("users.searchUsers"),
+        USERS_GET_USER("users.getUser"),
+        USERS_USER_ACTIVITY("users.userActivity"),
+        USERS_USER_PROFILE("users.userProfile"),
+        USERS_CREATE_USER("users.createUser"),
+        USERS_UPDATE_PREFERENCES("users.updatePreferences"),
+        USERS_DELETE_USER("users.deleteUser"),
+        USERS_ARCHIVE_USER("users.archiveUser"),
+        USERS_UPLOAD_AVATAR("users.uploadAvatar"),
+        USERS_PING_USER("users.pingUser"),
+        USERS_GET_MY_WORK("users.getMyWork"),
+        USERS_CHECK_USER("users.checkUser"),
+        USERS_DESCRIBE_USERS("users.describeUsers"),
+        HEALTH_CHECK("health.check"),
+        HEALTH_VERSION("health.version"),
+        HEALTH_READY("health.ready"),
+        HEALTH_HISTORY("health.history"),
+        NOTIFICATIONS_SEND_NOTIFICATION("notifications.sendNotification"),
+        NOTIFICATIONS_WATCH_NOTIFICATIONS("notifications.watchNotifications"),
+        NOTIFICATIONS_LIST_EVENTS("notifications.listEvents"),
+        NOTIFICATIONS_VALIDATE_CONFIG("notifications.validateConfig"),
+        NOTIFICATIONS_WEBHOOK("notifications.webhook"),
+        WORKSPACE_GET_WORKSPACE("workspace.getWorkspace"),
+        WORKSPACE_DELETE_WORKSPACE("workspace.deleteWorkspace"),
+        WORKSPACE_TRANSFER("workspace.transfer"),
+        WORKSPACE_MEMBERS_LIST_MEMBERS("workspace.members.listMembers"),
+        WORKSPACE_MEMBERS_INVITE_MEMBER("workspace.members.inviteMember"),
+        WORKSPACE_MEMBERS_CANCEL_INVITE("workspace.members.cancelInvite"),
+        WORKSPACE_INVITES_GET_INVITE("workspace.invites.getInvite"),
+        WORKSPACE_INVITES_ACCEPT_INVITE("workspace.invites.acceptInvite"),
+        ASSISTANT_REPLY("assistant.reply"),
+        ASSISTANT_CHAT("assistant.chat"),
+        ASSISTANT_TOOLS_GET_FORECAST("assistant.tools.getForecast"),
+        ASSISTANT_TOOLS_PLOT_SIGNUPS("assistant.tools.plotSignups"),
+        ASSISTANT_TOOLS_COUNT_WORDS("assistant.tools.countWords"),
+        ASSISTANT_NOTES_LIST("assistant.notes.list"),
+        ASSISTANT_NOTES_ADD("assistant.notes.add"),
+        DIAGNOSTICS_WHO_AM_I("diagnostics.whoAmI"),
+        CONTACT_SEND_MESSAGE("contact.sendMessage"),
+        NEWSLETTER_SUBSCRIBE("newsletter.subscribe")
+    }
+
+    /** What a caller holds, as the API returns it for the signed-in user. */
+    data class Caller(val roles: List<Role> = emptyList(), val permissions: List<Permission> = emptyList()) {
+        companion object {
+            /** Reads the roles and permissions from their names, as a response carries them. A name this client does not know is left out. */
+            fun fromNames(roles: List<String>, permissions: List<String> = emptyList()): Caller = Caller(roles.mapNotNull(Role::fromWireValue), permissions.mapNotNull(Permission::fromWireValue))
+        }
+    }
+
+    /**
+     * Whether a caller may call a route, by the roles it accepts and the permissions it requires.
+     * Use it to hide what the caller cannot do.
+     */
+    fun canCall(caller: Caller, route: RouteName): Boolean = when (route) {
+        RouteName.WORKSPACE_GET_WORKSPACE -> Permission.WORKSPACE_READ in caller.permissions
+        RouteName.WORKSPACE_DELETE_WORKSPACE -> Permission.WORKSPACE_DELETE in caller.permissions
+        RouteName.WORKSPACE_TRANSFER -> Permission.WORKSPACE_TRANSFER in caller.permissions
+        RouteName.WORKSPACE_MEMBERS_INVITE_MEMBER -> Permission.INVITE_SEND in caller.permissions
+        RouteName.WORKSPACE_MEMBERS_CANCEL_INVITE -> Permission.INVITE_CANCEL in caller.permissions
+        else -> true
+    }
 }
 
 class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestContext = RequestContext(), private val client: OkHttpClient = OkHttpClient(), private val json: Json = Json { ignoreUnknownKeys = true }, private val requestInterceptor: (suspend (Request.Builder) -> Unit)? = null, private val responseInterceptor: (suspend (Request, Response) -> Unit)? = null, private val retry: RetryPolicy? = null, private val reconnect: ReconnectPolicy? = null) {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiDefinition } from 'kizunajs';
 import { generateFetchClient } from './generator.js';
+import { accessContract } from './access.fixture.js';
 import { apiContract } from './api.fixture.js';
 import { requiredContextContract } from './required-context.fixture.js';
 import { securedContract } from './secured.fixture.js';
@@ -10,6 +11,7 @@ import { securedContract } from './secured.fixture.js';
  * consumer gets. Run with `-u` after changing the generator.
  */
 const fixtures: Record<string, ApiDefinition> = {
+    access: accessContract,
     api: apiContract,
     'required-context': requiredContextContract,
     secured: securedContract,
