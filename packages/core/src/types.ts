@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { KnownStatus } from './status-titles.js';
 import type { ProblemDetails } from './problem-details.js';
+import type { ToolView, ToolVisibility } from './tool-view.js';
 
 export const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as const;
 
@@ -279,7 +280,7 @@ export type RouteHandlerFunction = (args: never) => unknown;
 
 /**
  * What a route publishes as, over MCP. `description`, `title` and the four
- * hints are MCP's own, field for field; `needsApproval` is kizuna's.
+ * hints are MCP's own, field for field. `ui` and `visibility` are MCP Apps' own, and `needsApproval` is kizuna's.
  *
  * Each hint defaults from the route's method, so a `GET` is already marked read
  * only and a `DELETE` already destructive. Set one to say what the method
@@ -327,6 +328,25 @@ export interface RouteToolOptions {
      * ```
      */
     needsApproval?: boolean;
+    /**
+     * The page a host shows this tool's result in, for a host that supports
+     * MCP Apps. Other hosts read the result as text.
+     *
+     * @example
+     * ```ts
+     * tool: {
+     *     ui: userView,
+     * },
+     * ```
+     */
+    ui?: ToolView;
+    /**
+     * Who may call this tool. `['app']` keeps it from the model, for a tool
+     * only a view calls.
+     *
+     * @default ['model', 'app']
+     */
+    visibility?: readonly ToolVisibility[];
 }
 
 export interface RouteDefinition<GroupPaths extends string = string, SchemeNames extends string = string> {

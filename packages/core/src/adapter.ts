@@ -684,6 +684,7 @@ export {
     buildToolDefinitions,
     buildToolInputSchema,
     describeTool,
+    modelMayCall,
     selectToolRoutes,
     toolInputJsonSchema,
     toolJsonSchema,
