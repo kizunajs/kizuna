@@ -27,6 +27,7 @@
         "generate-kotlin-client",
         "mcp-plugin",
         "create-mcp-server",
-        "define-mcp-view"
+        "define-mcp-view",
+        "react-view"
     ]
 }

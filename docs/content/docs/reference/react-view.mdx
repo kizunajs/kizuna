@@ -1,0 +1,48 @@
+---
+title: reactView
+description: Make an MCP Apps view's page from a React component.
+---
+
+Make a view's page from a React component. Pass it as `html` to [`defineMcpView`](/docs/reference/define-mcp-view).
+
+```sh
+npm install @modelcontextprotocol/ext-apps react react-dom esbuild
+```
+
+```ts
+import { reactView } from '@kizunajs/mcp/react';
+```
+
+## Parameters
+
+```ts
+reactView(component: URL | string): () => Promise<string>
+```
+
+| Parameter   | Type            | Required | Description                                                                                         |
+| ----------- | --------------- | -------- | --------------------------------------------------------------------------------------------------- |
+| `component` | `URL \| string` | Yes      | The file whose default export is the page. A path or package name resolves from the app's directory |
+
+## Returns
+
+A function that returns the page as one HTML document, with React and the component inlined. It builds the page with esbuild the first time a host reads it, and returns the same page after that.
+
+## Example
+
+```ts title="src/views.ts"
+import { defineMcpView } from 'kizunajs';
+import { reactView } from '@kizunajs/mcp/react';
+
+export const userView = defineMcpView({
+    uri: 'ui://users/user',
+    name: 'User',
+    html: reactView('./src/views/user-card.tsx'),
+});
+```
+
+See [Writing the page in React](/docs/mcp#writing-the-page-in-react) for the component itself.
+
+## See also
+
+- [Showing a view](/docs/mcp#showing-a-view)
+- [`defineMcpView`](/docs/reference/define-mcp-view)
