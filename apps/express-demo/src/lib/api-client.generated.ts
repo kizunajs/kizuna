@@ -1513,6 +1513,29 @@ export interface Client {
     };
 }
 
+/**
+ * The routes a view's page may call through the host, each typed as its method on `Client`.
+ */
+export interface ToolClient {
+    health: {
+        check: Client['health']['check'];
+    };
+    workspace: {
+        deleteWorkspace: Client['workspace']['deleteWorkspace'];
+    };
+    assistant: {
+        tools: {
+            getForecast: Client['assistant']['tools']['getForecast'];
+            plotSignups: Client['assistant']['tools']['plotSignups'];
+            countWords: Client['assistant']['tools']['countWords'];
+        };
+        notes: {
+            list: Client['assistant']['notes']['list'];
+            add: Client['assistant']['notes']['add'];
+        };
+    };
+}
+
 const routes: GeneratedRoutes = {
     users: {
         listUsers: {

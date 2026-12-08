@@ -28,6 +28,8 @@
         "mcp-plugin",
         "create-mcp-server",
         "define-mcp-view",
-        "react-view"
+        "html-from-react",
+        "use-view",
+        "use-tool-result"
     ]
 }

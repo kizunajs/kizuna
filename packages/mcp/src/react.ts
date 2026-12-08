@@ -1,82 +1,98 @@
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { useApp, useHostStyles, type App } from '@modelcontextprotocol/ext-apps/react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { clientAt, ViewState, VIEW } from './view-state.js';
 
 /**
- * Returns a view's `html` that renders a React component as the page. The
- * component is bundled with React into one HTML document the first time a host
- * reads it.
+ * The result a method of a view's client answers with.
+ */
+export type ToolResultOf<Method> = Method extends (...args: never[]) => Promise<infer Result> ? Result : never;
+
+/**
+ * What a view's page tells the host about itself.
+ */
+export interface ViewOptions {
+    /**
+     * The page's name, as the host shows it.
+     */
+    name: string;
+    /**
+     * The page's version.
+     *
+     * @default '1.0.0'
+     */
+    version?: string;
+}
+
+/**
+ * A view's page, connected to the host that shows it.
+ */
+export interface View<Client> {
+    /**
+     * Calls the API's tools through the host, with the same methods as the
+     * generated fetch client.
+     */
+    client: Client;
+    /**
+     * The connection to the host from `@modelcontextprotocol/ext-apps`, or
+     * `null` until it connects.
+     */
+    app: App | null;
+}
+
+/**
+ * Connects a view's page to the host, and returns a client that calls the API's
+ * tools through it. It also applies the host's colors and fonts to the page.
  *
- * A path or package name resolves from the directory the app runs in, and a
- * `URL` names the file itself.
+ * Pass the `ToolClient` type `kizuna generate` writes into the fetch client.
  *
  * @example
- * ```ts
- * export const userView = defineMcpView({
- *     uri: 'ui://users/user',
+ * ```tsx
+ * import type { ToolClient } from './api-client.generated';
+ *
+ * const { client } = useView<ToolClient>({
  *     name: 'User',
- *     html: reactView('./src/views/user-card.tsx'),
  * });
  * ```
  */
-export const reactView = (component: URL | string): (() => Promise<string>) => {
-    let built: Promise<string> | undefined;
-    return () => {
-        built ??= buildPage(component).catch((error: unknown) => {
-            built = undefined;
-            throw error;
-        });
-        return built;
+export const useView = <Client extends object>(options: ViewOptions): View<Client> => {
+    const [view] = useState(() => new ViewState());
+    const [client] = useState(() => clientAt(view, []) as Client);
+    const { app } = useApp({
+        appInfo: {
+            name: options.name,
+            version: options.version ?? '1.0.0',
+        },
+        capabilities: {},
+        onAppCreated: (created) => {
+            created.ontoolresult = (result) => view.receive(result);
+        },
+    });
+    useHostStyles(app);
+    useEffect(() => {
+        if (app !== null) view.attach(app);
+    }, [app, view]);
+
+    return {
+        client,
+        app,
     };
 };
 
-const pathOf = (component: URL | string): string =>
-    component instanceof URL ? fileURLToPath(component) : createRequire(join(process.cwd(), 'package.json')).resolve(component);
-
-const buildPage = async (component: URL | string): Promise<string> => {
-    const path = pathOf(component);
-    const { build } = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ 'esbuild');
-    const result = await build({
-        stdin: {
-            contents: [
-                `import { createElement } from 'react';`,
-                `import { createRoot } from 'react-dom/client';`,
-                `import View from ${JSON.stringify(path)};`,
-                `createRoot(document.getElementById('root')).render(createElement(View));`,
-            ].join('\n'),
-            resolveDir: dirname(path),
-            sourcefile: 'view-entry.js',
-            loader: 'js',
-        },
-        bundle: true,
-        write: false,
-        format: 'esm',
-        platform: 'browser',
-        jsx: 'automatic',
-        minify: true,
-        outdir: 'view',
-        define: {
-            'process.env.NODE_ENV': '"production"',
-        },
-        logLevel: 'silent',
-    });
-
-    const script = result.outputFiles.find((file) => file.path.endsWith('.js'))?.text ?? '';
-    const style = result.outputFiles.find((file) => file.path.endsWith('.css'))?.text ?? '';
-
-    return [
-        '<!doctype html>',
-        '<html>',
-        '<head>',
-        '<meta charset="utf-8">',
-        style === '' ? '' : `<style>${style.replaceAll('</style', '<\\/style')}</style>`,
-        '</head>',
-        '<body>',
-        '<div id="root"></div>',
-        `<script type="module">${script.replaceAll('</script', '<\\/script')}</script>`,
-        '</body>',
-        '</html>',
-    ]
-        .filter((line) => line !== '')
-        .join('\n');
+/**
+ * Returns the result of the tool the host showed this page for, typed as the
+ * method you pass, or `undefined` until it arrives.
+ *
+ * @example
+ * ```tsx
+ * const result = useToolResult(client.users.getUser);
+ *
+ * if (result?.status === 200) {
+ *     return <h1>{result.body.name}</h1>;
+ * }
+ * ```
+ */
+export const useToolResult = <Method extends (...args: never[]) => Promise<unknown>>(method: Method): ToolResultOf<Method> | undefined => {
+    const view = (method as unknown as Record<typeof VIEW, ViewState | undefined>)[VIEW];
+    if (view === undefined) throw new Error('useToolResult takes a method of the client useView returns.');
+    return useSyncExternalStore(view.subscribe, view.read) as ToolResultOf<Method> | undefined;
 };

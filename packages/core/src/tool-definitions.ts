@@ -36,6 +36,14 @@ export const toolRefusal = (route: RouteDefinition): string | undefined => {
 export const modelMayCall = (route: RouteDefinition): boolean => toolOptionsOf(route)?.visibility?.includes('model') ?? true;
 
 /**
+ * Whether a view's page may call the route as a tool on the MCP endpoint.
+ */
+export const viewMayCall = (route: RouteDefinition): boolean => {
+    const options = toolOptionsOf(route);
+    return options !== undefined && toolRefusal(route) === undefined && (options.visibility?.includes('app') ?? true);
+};
+
+/**
  * The routes a model may call: the ones that declared `tool`, less the ones
  * whose shape a tool call cannot carry.
  */

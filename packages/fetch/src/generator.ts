@@ -17,6 +17,7 @@ import {
     type StreamMode,
     listedRoutes,
     validatesRequest,
+    viewMayCall,
 } from 'kizunajs/generator';
 import { runtimeSource } from './runtime.js';
 import { TypeCollector, docComment, sampleObject, sampleValue, typeOf } from './zod-to-typescript.js';
@@ -289,9 +290,48 @@ const emitTree = (routes: Routes, prefix: string, collector: TypeCollector, name
 };
 
 /**
- * Renders a TypeScript client from an api: its named types, the route table
- * the runtime reads, and a `createClient` typed against both.
+ * The members of `ToolClient` under one group: each route a view may call,
+ * typed as its method on `Client`. Empty when no route under it qualifies.
  */
+const emitToolTree = (routes: Routes, path: string[]): string => {
+    const members: string[] = [];
+
+    for (const key of Object.keys(routes)) {
+        const node = routes[key];
+        const keyPath = [...path, key];
+
+        if (isRoute(node)) {
+            if (viewMayCall(node)) members.push(`${key}: Client${keyPath.map((segment) => `['${segment}']`).join('')};`);
+            continue;
+        }
+
+        if (node && typeof node === 'object') {
+            const group = emitToolTree(node as Routes, keyPath);
+            if (group !== '') members.push(`${key}: {\n${indent(group)}\n};`);
+        }
+    }
+
+    return members.join('\n');
+};
+
+/**
+ * The routes a view's page may call, as one interface `useView` from
+ * `@kizunajs/mcp/react` takes. Absent when no route publishes as a tool a
+ * view may call.
+ */
+const emitToolClient = (routes: Routes): string => {
+    const members = emitToolTree(routes, []);
+    if (members === '') return '';
+    return `
+/**
+ * The routes a view's page may call through the host, each typed as its method on \`Client\`.
+ */
+export interface ToolClient {
+${indent(members)}
+}
+`;
+};
+
 /**
  * The headers a request context declares, as one interface the caller fills
  * once. Absent when the API declares no request context that reads headers.
@@ -372,10 +412,16 @@ type KizunaBrand<Name extends string> = {
 
 `;
 
+/**
+ * Renders a TypeScript client from an api: its named types, the route table
+ * the runtime reads, and a `createClient` typed against both.
+ */
 export const generateFetchClient = (contract: ApiDefinition, options: FetchClientOptions = {}): string => {
     const { namespace: namespaceName = 'API', regenerateCommand = 'kizuna generate', source } = options;
     const collector = new TypeCollector();
-    const tree = emitTree(listedRoutes(contract), '', collector, namespaceName);
+    const listed = listedRoutes(contract);
+    const tree = emitTree(listed, '', collector, namespaceName);
+    const toolClient = emitToolClient(listed);
     const requestContext = emitRequestContext(contract, collector);
 
     const models = collector.all().map((model) => {
@@ -405,7 +451,7 @@ ${indent(api)}
 export interface Client {
 ${indent(tree.signatures)}
 }
-
+${toolClient}
 const routes: GeneratedRoutes = {
 ${indent(tree.table)}
 };

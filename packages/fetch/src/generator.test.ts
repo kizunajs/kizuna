@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { Kizuna } from 'kizunajs';
-import { defineConfig } from 'kizunajs';
+import { defineConfig, defineMcpView } from 'kizunajs';
 import { definePlugin, route } from 'kizunajs/plugin';
 import { generateFetchClient } from './generator.js';
 import { apiContract } from './api.fixture.js';
@@ -394,6 +394,91 @@ const hiddenFixtureContract = () =>
         ],
         plugins: [hiddenFixturePlugin()],
     }).api;
+
+describe('the tools a view may call', () => {
+    const taskView = defineMcpView({
+        uri: 'ui://tasks/task',
+        name: 'Task',
+        html: () => '<p>Task</p>',
+    });
+    const TaskSchema = z.object({
+        id: z.string(),
+        done: z.boolean(),
+    });
+    const tools = generateFetchClient(
+        defineConfig({
+            routes: [
+                {
+                    tasks: k.routes({
+                        getTask: k.route({
+                            method: 'GET',
+                            path: '/tasks/:id',
+                            summary: 'Get a task',
+                            responses: {
+                                200: TaskSchema,
+                            },
+                            tool: {
+                                ui: taskView,
+                            },
+                        }),
+                        updateTask: k.route({
+                            method: 'PATCH',
+                            path: '/tasks/:id',
+                            summary: 'Update a task',
+                            body: z.object({
+                                done: z.boolean(),
+                            }),
+                            responses: {
+                                200: TaskSchema,
+                            },
+                            tool: {
+                                visibility: ['app'],
+                            },
+                        }),
+                        archiveTask: k.route({
+                            method: 'POST',
+                            path: '/tasks/:id/archive',
+                            summary: 'Archive a task',
+                            responses: {
+                                200: TaskSchema,
+                            },
+                            tool: {
+                                visibility: ['model'],
+                            },
+                        }),
+                        listTasks: k.route({
+                            method: 'GET',
+                            path: '/tasks',
+                            responses: {
+                                200: z.array(TaskSchema),
+                            },
+                        }),
+                    }),
+                },
+            ],
+        }).api
+    );
+
+    it('types each one as its method on the client', () => {
+        expect(tools).toContain(`export interface ToolClient {
+    tasks: {
+        getTask: Client['tasks']['getTask'];
+        updateTask: Client['tasks']['updateTask'];
+    };
+}`);
+    });
+
+    it('leaves out a route that publishes to the model alone, and one that does not publish', () => {
+        const start = tools.indexOf('export interface ToolClient');
+        const toolClient = tools.slice(start, tools.indexOf('\n}\n', start));
+        expect(toolClient).not.toContain('archiveTask');
+        expect(toolClient).not.toContain('listTasks');
+    });
+
+    it('writes no ToolClient when no route publishes as a tool', () => {
+        expect(source).not.toContain('ToolClient');
+    });
+});
 
 describe('generateFetchClient: hidden routes and plugin routes', () => {
     it('leaves hidden routes and plugin routes out', () => {

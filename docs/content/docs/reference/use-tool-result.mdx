@@ -1,0 +1,49 @@
+---
+title: useToolResult
+description: Read the tool result an MCP Apps host showed a view's page for.
+---
+
+Read the result of the tool the host showed the page for, typed from its route.
+
+```ts
+import { useToolResult } from '@kizunajs/mcp/react';
+```
+
+## Parameters
+
+```ts
+useToolResult(method): Result | undefined
+```
+
+| Parameter | Type   | Required | Description                                                                                              |
+| --------- | ------ | -------- | -------------------------------------------------------------------------------------------------------- |
+| `method`  | method | Yes      | The method of the client [`useView`](/docs/reference/use-view) returns for the tool that opened the page |
+
+## Returns
+
+The route's `{ status, body }`, as the method you pass answers it, with empty `headers`. `undefined` until the host sends the result.
+
+## Example
+
+```tsx title="src/views/task-card.tsx"
+import { useToolResult, useView } from '@kizunajs/mcp/react';
+import type { ToolClient } from '../lib/api-client.generated';
+
+export default function TaskCard() {
+    const { client } = useView<ToolClient>({
+        name: 'Task',
+    });
+    const result = useToolResult(client.tasks.getTask);
+
+    if (result?.status !== 200) {
+        return null;
+    }
+
+    return <h1>{result.body.title}</h1>;
+}
+```
+
+## See also
+
+- [Writing the page in React](/docs/mcp#writing-the-page-in-react)
+- [`useView`](/docs/reference/use-view)
