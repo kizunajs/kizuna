@@ -33,6 +33,22 @@ class APIClientTest {
     }
 
     @Test
+    fun testGetMeReturnsTheMembersPermissions() = runTest {
+        val baseUrl = System.getenv("API_BASE_URL") ?: "http://localhost:8765"
+        val admin = APIClient(baseUrl = baseUrl, requestInterceptor = { request -> request.header("x-workspace-token", "wst_admin") })
+        val me = admin.workspace.getMe().body
+        assertEquals(listOf<API.Role>(API.Role.ADMIN), me.roles)
+        assertTrue(API.Permission.INVITE_SEND in me.permissions)
+        assertFalse(API.Permission.WORKSPACE_DELETE in me.permissions)
+    }
+
+    @Test
+    fun testAPermissionThisClientDoesNotKnowDecodesAsUnknown() {
+        val decoded = Json.decodeFromString<List<API.Permission>>("""["invite:send", "report:export"]""")
+        assertEquals(listOf(API.Permission.INVITE_SEND, API.Permission.Unknown("report:export")), decoded)
+    }
+
+    @Test
     fun testListUsersPagination() = runTest {
         val first = client.users.listUsers {
             query(

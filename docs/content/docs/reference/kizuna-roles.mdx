@@ -19,10 +19,10 @@ export const roles = Kizuna.roles(['member', 'admin', 'owner']);
 
 Put them on the identity whose callers hold them, under `roles`. Its guard returns `role`, one name or an array of them, and a route's `roles` in its [`auth`](/docs/reference/k-route) is checked against it before the handler runs.
 
-| Property       | Description                                                            |
-| -------------- | ---------------------------------------------------------------------- |
-| `roles.names`  | The role names, in declaration order.                                  |
-| `roles.schema` | A zod enum of the names, for a response that tells a client who it is. |
+| Property       | Description                                                                                        |
+| -------------- | -------------------------------------------------------------------------------------------------- |
+| `roles.names`  | The role names, in declaration order.                                                              |
+| `roles.schema` | A zod enum of the names, for a response that tells a client who it is. The clients call it `Role`. |
 
 ## From a permission catalog
 

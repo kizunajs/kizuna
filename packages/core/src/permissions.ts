@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { createModel } from './model.js';
 
 /**
  * Every permission an API has, grouped by what it acts on.
@@ -43,7 +44,7 @@ export interface Roles<Catalog extends PermissionCatalog | undefined = Permissio
      */
     readonly names: readonly Name[];
     /**
-     * A zod enum of the role names.
+     * A zod enum of the role names, named `Role` in the OpenAPI document and the clients.
      */
     readonly schema: z.ZodEnum<{ [Each in Name]: Each }>;
     /**
@@ -70,7 +71,7 @@ export interface Permissions<Catalog extends PermissionCatalog = PermissionCatal
      */
     readonly names: readonly PermissionName<Catalog>[];
     /**
-     * A zod enum of every permission name.
+     * A zod enum of every permission name, named `Permission` in the OpenAPI document and the clients.
      */
     readonly schema: z.ZodEnum<{ [Name in PermissionName<Catalog>]: Name }>;
 }
@@ -191,7 +192,12 @@ export function createRoles(
         permissions,
         definitions: permissions === undefined ? undefined : definitions,
         names,
-        schema: z.enum(names as [string, ...string[]]),
+        schema: createModel({
+            title: 'Role',
+            description: 'A role a caller holds.',
+            schema: z.enum(names as [string, ...string[]]),
+            extensible: true,
+        }),
         of: (role: string | readonly string[]) => [...heldBy(role)],
         holds: (role: string | readonly string[], requires: PermissionSet<PermissionCatalog>) => {
             const union = heldBy(role);
@@ -233,7 +239,12 @@ export const createPermissions = <const Catalog extends PermissionCatalog>(catal
         __brand: 'Permissions',
         catalog,
         names,
-        schema: z.enum(names as [PermissionName<Catalog>, ...PermissionName<Catalog>[]]) as Permissions<Catalog>['schema'],
+        schema: createModel({
+            title: 'Permission',
+            description: 'A permission a role holds, as `resource:verb`.',
+            schema: z.enum(names as [PermissionName<Catalog>, ...PermissionName<Catalog>[]]),
+            extensible: true,
+        }) as Permissions<Catalog>['schema'],
     };
     return permissions;
 };

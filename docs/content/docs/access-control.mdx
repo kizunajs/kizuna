@@ -425,7 +425,7 @@ return {
 };
 ```
 
-Kizuna treats the list as what the caller holds, and fails the guard if it names something the role cannot hold. A guard that returns no list hands over the whole role, which is what an `'all'` role wants.
+Kizuna treats the list as what the caller holds, and drops anything in it the role cannot hold. A guard that returns no list hands over the whole role, which is what an `'all'` role wants.
 
 The route that saves the list validates each entry against the catalog:
 
@@ -565,6 +565,76 @@ listProjects: async ({ auth }) => ({
 ## OAuth
 
 An OAuth token's scopes are permissions. The guard returns them as `permissions`, and `requires` checks them like any other. See [OAuth](/docs/oauth).
+
+## In the client
+
+To show a button only to the users who may use it, return the user's roles and permissions from a route of your own:
+
+```ts title="src/routes/account.ts"
+getMe: k
+    .route({
+        method: 'GET',
+        path: '/me',
+        auth: 'member',
+        responses: {
+            200: z.object({
+                roles: z.array(roles.schema),
+                permissions: z.array(permissions.schema),
+            }),
+        },
+    })
+    .handler(({ auth }) => ({
+        status: 200,
+        body: {
+            roles: [auth.member.role].flat(),
+            permissions: [...auth.member.permissions],
+        },
+    })),
+```
+
+`auth.member.permissions` is the list the server checks each route against. Every client names the types `Role` and `Permission`, so a misspelled permission does not compile:
+
+```tsx title="src/app/projects/[projectId]/page.tsx"
+import { apiClient } from '@/lib/api-client';
+import { deleteProject } from './actions';
+
+export default async function ProjectPage({ params }: { params: Promise<{ projectId: string }> }) {
+    const { projectId } = await params;
+    const me = await apiClient.account.getMe();
+    if (me.status !== 200) return null;
+
+    return (
+        <main>
+            {me.body.permissions.includes('project:delete') && (
+                <form action={deleteProject.bind(null, projectId)}>
+                    <button>Delete project</button>
+                </form>
+            )}
+        </main>
+    );
+}
+```
+
+<Callout type="warn" title="Protect the route">
+    Hiding a button keeps nobody out, since anyone with a token can call the route directly. Give every route that changes data its `roles`
+    or `requires`, and check in the handler that the row is the caller's.
+</Callout>
+
+Swift and Kotlin check the same list:
+
+```swift
+me.permissions.contains(.projectDelete)
+```
+
+```kotlin
+API.Permission.PROJECT_DELETE in me.permissions
+```
+
+Check a permission rather than a role, so letting admins delete stays one edit in `roles.ts`. A Swift or Kotlin app built before a permission existed reads it as `unknown`, so adding one does not break an installed app.
+
+Some answers depend on the row, like whether this member owns this project. Permissions cannot say, so the handler sends it on the row as a field like `canDelete`.
+
+Load `me` again after a `403`, and when the app comes back to the foreground, so a changed role shows.
 
 ## What it drives
 

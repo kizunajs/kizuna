@@ -6,6 +6,8 @@ package com.kizuna.demo
 
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
+import kotlinx.serialization.descriptors.*
+import kotlinx.serialization.encoding.*
 import kotlinx.datetime.Instant
 import kotlinx.coroutines.flow.*
 import okhttp3.*
@@ -236,6 +238,78 @@ object API {
         val occurredAt: Instant,
         val userId: String
     )
+
+    /** A role a caller holds. */
+
+    /** A role a caller holds. */
+    @Serializable(with = Role.Serializer::class)
+    sealed interface Role : KizunaQueryValue {
+        data object ADMIN : Role {
+            override val wireValue: String = "admin"
+        }
+        data object OWNER : Role {
+            override val wireValue: String = "owner"
+        }
+        data class Unknown(override val wireValue: String) : Role
+
+        companion object {
+            fun fromWireValue(wireValue: String): Role = when (wireValue) {
+                "admin" -> ADMIN
+                "owner" -> OWNER
+                else -> Unknown(wireValue)
+            }
+        }
+
+        object Serializer : KSerializer<Role> {
+            override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("Role", PrimitiveKind.STRING)
+            override fun deserialize(decoder: Decoder): Role = Role.fromWireValue(decoder.decodeString())
+            override fun serialize(encoder: Encoder, value: Role) {
+                encoder.encodeString(value.wireValue)
+            }
+        }
+    }
+
+    /** A permission a role holds, as `resource:verb`. */
+
+    /** A permission a role holds, as `resource:verb`. */
+    @Serializable(with = Permission.Serializer::class)
+    sealed interface Permission : KizunaQueryValue {
+        data object WORKSPACE_READ : Permission {
+            override val wireValue: String = "workspace:read"
+        }
+        data object WORKSPACE_DELETE : Permission {
+            override val wireValue: String = "workspace:delete"
+        }
+        data object WORKSPACE_TRANSFER : Permission {
+            override val wireValue: String = "workspace:transfer"
+        }
+        data object INVITE_SEND : Permission {
+            override val wireValue: String = "invite:send"
+        }
+        data object INVITE_CANCEL : Permission {
+            override val wireValue: String = "invite:cancel"
+        }
+        data class Unknown(override val wireValue: String) : Permission
+
+        companion object {
+            fun fromWireValue(wireValue: String): Permission = when (wireValue) {
+                "workspace:read" -> WORKSPACE_READ
+                "workspace:delete" -> WORKSPACE_DELETE
+                "workspace:transfer" -> WORKSPACE_TRANSFER
+                "invite:send" -> INVITE_SEND
+                "invite:cancel" -> INVITE_CANCEL
+                else -> Unknown(wireValue)
+            }
+        }
+
+        object Serializer : KSerializer<Permission> {
+            override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("Permission", PrimitiveKind.STRING)
+            override fun deserialize(decoder: Decoder): Permission = Permission.fromWireValue(decoder.decodeString())
+            override fun serialize(encoder: Encoder, value: Permission) {
+                encoder.encodeString(value.wireValue)
+            }
+        }
+    }
 
     @Serializable
     data class GuardDenial(
@@ -1003,6 +1077,24 @@ class APIClient(private val baseUrl: String, requestContext: RequestContext = Re
 
         sealed class Failure(message: String? = null) : Exception(message) {
             data class BadRequest(val body: APIClient.ValidationError) : Failure()
+            class Unexpected(val statusCode: Int, val data: ByteArray) : Failure("Unexpected status $statusCode")
+            class Decoding(override val cause: Throwable, val statusCode: Int, val data: ByteArray) : Failure(cause.message)
+        }
+    }
+
+    object WorkspaceGetMe {
+
+        @Serializable
+        data class Response(
+            val roles: List<API.Role>,
+            val permissions: List<API.Permission>
+        )
+
+        data class Result(val body: Response)
+
+        sealed class Failure(message: String? = null) : Exception(message) {
+            data class Unauthorized(val body: API.GuardDenial) : Failure()
+            data class Forbidden(val body: API.GuardDenial) : Failure()
             class Unexpected(val statusCode: Int, val data: ByteArray) : Failure("Unexpected status $statusCode")
             class Decoding(override val cause: Throwable, val statusCode: Int, val data: ByteArray) : Failure(cause.message)
         }
@@ -2935,6 +3027,45 @@ class APINotificationsClient(private val client: OkHttpClient, private val baseU
 }
 
 class APIWorkspaceClient(private val client: OkHttpClient, private val baseUrl: String, private val json: Json, private val requestContextHeaders: Map<String, String>, private val requestInterceptor: (suspend (Request.Builder) -> Unit)?, private val responseInterceptor: (suspend (Request, Response) -> Unit)?, private val retry: APIClient.RetryPolicy?, private val reconnect: APIClient.ReconnectPolicy?) {
+
+    /** Get the roles and permissions of the signed-in member */
+    @Throws(APIClient.WorkspaceGetMe.Failure::class)
+    suspend fun getMe(): APIClient.WorkspaceGetMe.Result {
+        val path = "/workspace/me"
+        val urlBuilder = Kizuna.resolveUrl(baseUrl, path)
+        var requestBuilder = Request.Builder()
+            .url(urlBuilder.build())
+            .method("GET", null)
+        for ((name, value) in requestContextHeaders) requestBuilder = requestBuilder.header(name, value)
+        requestInterceptor?.invoke(requestBuilder)
+        val httpResponse = Kizuna.send(client, requestBuilder.build(), retry)
+        return httpResponse.use {
+            responseInterceptor?.invoke(requestBuilder.build(), httpResponse)
+            val data = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { httpResponse.body?.bytes() ?: ByteArray(0) }
+            when (val statusCode = httpResponse.code) {
+                200 -> {
+                    try {
+                        val payload = json.decodeFromString<APIClient.WorkspaceGetMe.Response>(data.decodeToString())
+                        return@use APIClient.WorkspaceGetMe.Result(body = payload)
+                    }
+                    catch (error: Exception) { throw APIClient.WorkspaceGetMe.Failure.Decoding(error, statusCode, data) }
+                }
+                401 -> {
+                    val payload = try {
+                        json.decodeFromString<API.GuardDenial>(data.decodeToString())
+                    } catch (error: Exception) { throw APIClient.WorkspaceGetMe.Failure.Decoding(error, statusCode, data) }
+                    throw APIClient.WorkspaceGetMe.Failure.Unauthorized(body = payload)
+                }
+                403 -> {
+                    val payload = try {
+                        json.decodeFromString<API.GuardDenial>(data.decodeToString())
+                    } catch (error: Exception) { throw APIClient.WorkspaceGetMe.Failure.Decoding(error, statusCode, data) }
+                    throw APIClient.WorkspaceGetMe.Failure.Forbidden(body = payload)
+                }
+                else -> throw APIClient.WorkspaceGetMe.Failure.Unexpected(statusCode = statusCode, data = data)
+            }
+        }
+    }
 
     /** Get workspace info */
     @Throws(APIClient.WorkspaceGetWorkspace.Failure::class)

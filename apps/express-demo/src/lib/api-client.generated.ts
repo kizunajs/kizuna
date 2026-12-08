@@ -78,6 +78,11 @@ export namespace API {
     export type NotificationEvent = EmailEvent | SmsEvent;
 
     /**
+     * A permission a role holds, as `resource:verb`.
+     */
+    export type Permission = "workspace:read" | "workspace:delete" | "workspace:transfer" | "invite:send" | "invite:cancel";
+
+    /**
      * RFC 9457 Problem Details error response.
      */
     export type ProblemDetails = {
@@ -86,6 +91,11 @@ export namespace API {
         status: number;
         detail: string;
     };
+
+    /**
+     * A role a caller holds.
+     */
+    export type Role = "admin" | "owner";
 
     export type SmsEvent = {
         channel: "sms";
@@ -528,6 +538,16 @@ export namespace API {
                 received: boolean;
             }; headers: Record<string, string> }
             | { status: 400; body: ValidationError; headers: Record<string, string> };
+    }
+
+    export namespace WorkspaceGetMe {
+        export type Result =
+            | { status: 200; body: {
+                roles: Array<Role>;
+                permissions: Array<Permission>;
+            }; headers: Record<string, string> }
+            | { status: 401; body: GuardDenial; headers: Record<string, string> }
+            | { status: 403; body: GuardDenial; headers: Record<string, string> };
     }
 
     export namespace WorkspaceGetWorkspace {
@@ -1244,6 +1264,16 @@ export interface Client {
     };
     workspace: {
         /**
+         * Get the roles and permissions of the signed-in member
+         *
+         * @example
+         * const result = await client.workspace.getMe();
+         */
+        getMe: ClientMethod<'GET', false, {
+            headers?: Record<string, string>;
+            fetchOptions?: RequestInit;
+        }, API.WorkspaceGetMe.Result>;
+        /**
          * Get workspace info
          *
          * @example
@@ -1733,6 +1763,15 @@ const routes: GeneratedRoutes = {
         },
     },
     workspace: {
+        getMe: {
+            method: 'GET',
+            path: '/workspace/me',
+            responses: {
+                200: {},
+                401: {},
+                403: {},
+            },
+        },
         getWorkspace: {
             method: 'GET',
             path: '/workspace',
