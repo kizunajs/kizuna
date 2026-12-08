@@ -14,15 +14,24 @@
     "./csv": {
       "types": "./src/csv.ts",
       "default": "./src/csv.ts"
+    },
+    "./signups-chart-page": {
+      "types": "./src/views/signups-chart-page.tsx",
+      "default": "./src/views/signups-chart-page.tsx"
     }
   },
   "devDependencies": {
-    "@types/node": "catalog:"
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:"
   },
   "dependencies": {
-    "kizunajs": "workspace:*",
     "@kizunajs/mcp": "workspace:*",
     "@kizunajs/openapi": "workspace:*",
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
+    "kizunajs": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "zod": "catalog:"
   }
 }

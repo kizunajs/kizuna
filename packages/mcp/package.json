@@ -43,11 +43,22 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
+    },
+    "./react": {
+      "import": {
+        "types": "./dist/react.d.mts",
+        "default": "./dist/react.mjs"
+      },
+      "require": {
+        "types": "./dist/react.d.cts",
+        "default": "./dist/react.cjs"
+      }
     }
   },
   "kizuna": {
     "entries": {
-      ".": "server"
+      ".": "server",
+      "./react": "server"
     }
   },
   "files": [
@@ -57,7 +68,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsdown src/index.ts --format esm,cjs --dts --clean --external kizunajs --external zod --external @modelcontextprotocol/sdk",
+    "build": "tsdown src/index.ts src/react.ts --format esm,cjs --dts --clean --external kizunajs --external zod --external @modelcontextprotocol/sdk --external esbuild",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -65,14 +76,34 @@
   },
   "peerDependencies": {
     "kizunajs": "workspace:*",
-    "zod": "^4.0.0"
+    "zod": "^4.0.0",
+    "esbuild": ">=0.25.0",
+    "react": ">=19.0.0",
+    "react-dom": ">=19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "esbuild": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@kizunajs/express": "workspace:*",
     "@modelcontextprotocol/client": "^2.4.0",
     "@types/express": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "esbuild": "^0.28.2",
     "express": "catalog:",
     "kizunajs": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "zod": "catalog:"

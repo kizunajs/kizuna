@@ -255,6 +255,60 @@ export const userView = defineMcpView({
 });
 ```
 
+### Writing the page in React
+
+`reactView` from `@kizunajs/mcp/react` makes the page from a React component. It bundles the component with React into one HTML document the first time a host reads it.
+
+```sh
+npm install @modelcontextprotocol/ext-apps react react-dom esbuild
+```
+
+```ts title="src/views.ts"
+import { defineMcpView } from 'kizunajs';
+import { reactView } from '@kizunajs/mcp/react';
+
+export const userView = defineMcpView({
+    uri: 'ui://users/user',
+    name: 'User',
+    html: reactView('./src/views/user-card.tsx'),
+});
+```
+
+The path resolves from the directory the app runs in, and the file's default export is the page. `useApp` from the official package receives the tool's result, and `useHostStyles` takes on the host's colors and fonts:
+
+```tsx title="src/views/user-card.tsx"
+import { useState } from 'react';
+import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
+
+interface User {
+    name: string;
+}
+
+export default function UserCard() {
+    const [user, setUser] = useState<User>();
+    const { app } = useApp({
+        appInfo: {
+            name: 'User',
+            version: '1.0.0',
+        },
+        capabilities: {},
+        onAppCreated: (created) => {
+            created.ontoolresult = (result) => {
+                const { body } = result.structuredContent as {
+                    body: User;
+                };
+                setUser(body);
+            };
+        },
+    });
+    useHostStyles(app);
+
+    return <h1>{user?.name}</h1>;
+}
+```
+
+The page builds once per process. On a serverless platform, deploy the component's source and `esbuild` with the function.
+
 ### Tools only a view calls
 
 A page often calls tools the model has no reason to see, like one that loads the next page of rows. `visibility` keeps a tool from the model while a page can still call it:
