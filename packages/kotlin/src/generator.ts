@@ -578,9 +578,7 @@ const enumConstantName = (value: string): string => {
     return /^[0-9]/.test(upper) ? `_${upper}` : upper;
 };
 
-const emitEnumClass = (writer: KotlinWriter, name: string, cases: string[], unknownCase: boolean, description?: string): void => {
-    writer.blank();
-    writer.docComment(description);
+const emitEnumClass = (writer: KotlinWriter, name: string, cases: string[], unknownCase: boolean): void => {
     const constants = uniqueNames(cases.map(enumConstantName));
     if (!unknownCase) {
         writer.line('@Serializable');
@@ -1054,7 +1052,7 @@ const emitType = (
     if (type.kind === 'data-class') {
         emitDataClass(writer, type, ownedTypeMap, ownedTypeLookup, registryName, registry, withBuilders);
     } else if (type.kind === 'enum-class') {
-        emitEnumClass(writer, type.name, type.cases, type.unknownCase, type.description);
+        emitEnumClass(writer, type.name, type.cases, type.unknownCase);
     } else if (registry) {
         emitSealedClass(writer, type, registry, ownedTypeMap, ownedTypeLookup);
     }
