@@ -51,6 +51,9 @@ export default defineConfig({
         fetchClient({
             output: './src/lib/api-client.generated.ts',
         }),
+        fetchClient({
+            output: '../shared/src/views/api-client.generated.ts',
+        }),
         swiftClient({
             output: '../swift-demo/swift/Sources/APIClient/APIClient.swift',
             namespace: 'API',

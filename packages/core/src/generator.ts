@@ -45,6 +45,7 @@ export {
 export { deprecationHeaders } from './deprecation.js';
 export { encodeForWire } from './json-encoding.js';
 export { toToolName, deriveToolNames, type ToolOrigin, type ToolNameEntry } from './tool-name.js';
+export { viewMayCall } from './tool-definitions.js';
 export {
     streamMode,
     streamContentType,

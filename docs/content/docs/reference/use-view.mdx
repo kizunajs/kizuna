@@ -1,0 +1,72 @@
+---
+title: useView
+description: Connect an MCP Apps view's page to the host, and call tools through it.
+---
+
+Connect a view's page to the host that shows it. It applies the host's colors and fonts, and returns a client that calls this API's tools through the host.
+
+```sh
+npm install @modelcontextprotocol/ext-apps react react-dom
+```
+
+```ts
+import { useView } from '@kizunajs/mcp/react';
+```
+
+## Parameters
+
+```ts
+useView<Client>(options: ViewOptions): View<Client>
+```
+
+| Parameter | Type          | Required | Description                                                          |
+| --------- | ------------- | -------- | -------------------------------------------------------------------- |
+| `Client`  | type          | Yes      | The `ToolClient` type `kizuna generate` writes into the fetch client |
+| `options` | `ViewOptions` | Yes      | What the page tells the host about itself                            |
+
+### `ViewOptions`
+
+| Field     | Type     | Required | Description                                      |
+| --------- | -------- | -------- | ------------------------------------------------ |
+| `name`    | `string` | Yes      | The page's name, as the host shows it            |
+| `version` | `string` | No       | The page's version. Leaving it out sends `1.0.0` |
+
+## Returns
+
+| Field    | Type          | Description                                                                                                          |
+| -------- | ------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `client` | `Client`      | The fetch client's methods for the routes a page may call. Each answers with `{ status, body }`, and empty `headers` |
+| `app`    | `App \| null` | The connection to the host from `@modelcontextprotocol/ext-apps`, or `null` until it connects                        |
+
+A call made before the host connects waits for it.
+
+## Example
+
+```tsx title="src/views/task-card.tsx"
+import { useView } from '@kizunajs/mcp/react';
+import type { ToolClient } from '../lib/api-client.generated';
+
+export default function TaskCard() {
+    const { client } = useView<ToolClient>({
+        name: 'Task',
+    });
+
+    const markDone = () =>
+        client.tasks.updateTask({
+            params: {
+                id: 'task_1',
+            },
+            body: {
+                done: true,
+            },
+        });
+
+    return <button onClick={markDone}>Mark as done</button>;
+}
+```
+
+## See also
+
+- [Writing the page in React](/docs/mcp#writing-the-page-in-react)
+- [`useToolResult`](/docs/reference/use-tool-result)
+- [`htmlFromReact`](/docs/reference/html-from-react)

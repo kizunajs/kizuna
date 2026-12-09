@@ -63,7 +63,7 @@ A tool is a route a model may call. Settled; don't relitigate.
 - `tool: true` takes the route's `summary` as what a model reads, so a route that publishes carries one. The object form's fields are MCP's own, field for field: `description`, `title`, `readOnlyHint`, `idempotentHint`, `destructiveHint`, `openWorldHint`.
 - `needsApproval` is kizuna's own, the one field MCP cannot declare: the person approves each call before it runs. It is a boolean. A rule that depends on the input belongs in the handler.
 - `ui` names a view built with `defineMcpView`, and `visibility` says who may call the tool. Both are MCP Apps' own. A view is self-contained HTML the MCP endpoint serves as a resource. A tool only a view calls says `visibility: ['app']`, and a stream cannot name it.
-- A view's page talks to the host through `@modelcontextprotocol/ext-apps`, the official package. Kizuna.js writes none of that protocol. `reactView` from `@kizunajs/mcp/react` only bundles a React component into the page.
+- A view's page talks to the host through `@modelcontextprotocol/ext-apps`, the official package. Kizuna.js writes none of that protocol. `htmlFromReact` from `@kizunajs/mcp` bundles a React component into the page. `useView` and `useToolResult` from `@kizunajs/mcp/react` wrap the official hooks and type the page from the fetch client's `ToolClient`, which lists the routes a page may call.
 - The hints default from the method's RFC 9110 semantics. Declare one only to say what the method cannot.
 - A tool is addressed by its dotted key, `weather.getForecast`, and publishes as `weather_get_forecast`.
 - A route that streams, or that takes a form body, never publishes: a tool result is one value and tool input is JSON.

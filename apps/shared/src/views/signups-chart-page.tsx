@@ -1,34 +1,15 @@
-import { useState } from 'react';
-import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
-
-interface SignupsPoint {
-    date: string;
-    signups: number;
-}
+import { useToolResult, useView } from '@kizunajs/mcp/react';
+import type { ToolClient } from './api-client.generated';
 
 /**
  * The page a host shows `plotSignups` in: one bar per day.
  */
 export default function SignupsChart() {
-    const [points, setPoints] = useState<SignupsPoint[]>([]);
-    const { app } = useApp({
-        appInfo: {
-            name: 'Signups chart',
-            version: '1.0.0',
-        },
-        capabilities: {},
-        onAppCreated: (created) => {
-            created.ontoolresult = (result) => {
-                const { body } = result.structuredContent as {
-                    body: {
-                        points: SignupsPoint[];
-                    };
-                };
-                setPoints(body.points);
-            };
-        },
+    const { client } = useView<ToolClient>({
+        name: 'Signups chart',
     });
-    useHostStyles(app);
+    const result = useToolResult(client.assistant.tools.plotSignups);
+    const points = result?.status === 200 ? result.body.points : [];
 
     const highest = Math.max(1, ...points.map((point) => point.signups));
     const total = points.reduce((sum, point) => sum + point.signups, 0);

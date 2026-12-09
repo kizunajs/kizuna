@@ -257,7 +257,7 @@ export const userView = defineMcpView({
 
 ### Writing the page in React
 
-`reactView` from `@kizunajs/mcp/react` makes the page from a React component. It bundles the component with React into one HTML document the first time a host reads it.
+`htmlFromReact` from `@kizunajs/mcp` makes the page from a React component. It bundles the component with React into one HTML document the first time a host reads it.
 
 ```sh
 npm install @modelcontextprotocol/ext-apps react react-dom esbuild
@@ -265,49 +265,60 @@ npm install @modelcontextprotocol/ext-apps react react-dom esbuild
 
 ```ts title="src/views.ts"
 import { defineMcpView } from 'kizunajs';
-import { reactView } from '@kizunajs/mcp/react';
+import { htmlFromReact } from '@kizunajs/mcp';
 
-export const userView = defineMcpView({
-    uri: 'ui://users/user',
-    name: 'User',
-    html: reactView('./src/views/user-card.tsx'),
+export const taskView = defineMcpView({
+    uri: 'ui://tasks/task',
+    name: 'Task',
+    html: htmlFromReact('./src/views/task-card.tsx'),
 });
 ```
 
-The path resolves from the directory the app runs in, and the file's default export is the page. `useApp` from the official package receives the tool's result, and `useHostStyles` takes on the host's colors and fonts:
+The path resolves from the directory the app runs in, and the file's default export is the page.
 
-```tsx title="src/views/user-card.tsx"
-import { useState } from 'react';
-import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
+The page takes its types from the [fetch client](/docs/clients/fetch). `kizuna generate` writes a `ToolClient` into it, with every route a page may call. `useView` from `@kizunajs/mcp/react` connects the page to the host, applies the host's colors and fonts, and returns a client for those routes. `useToolResult` returns the result the host showed the page for, typed from the route:
 
-interface User {
-    name: string;
-}
+```tsx title="src/views/task-card.tsx"
+import { useToolResult, useView } from '@kizunajs/mcp/react';
+import type { ToolClient } from '../lib/api-client.generated';
 
-export default function UserCard() {
-    const [user, setUser] = useState<User>();
-    const { app } = useApp({
-        appInfo: {
-            name: 'User',
-            version: '1.0.0',
-        },
-        capabilities: {},
-        onAppCreated: (created) => {
-            created.ontoolresult = (result) => {
-                const { body } = result.structuredContent as {
-                    body: User;
-                };
-                setUser(body);
-            };
-        },
+export default function TaskCard() {
+    const { client } = useView<ToolClient>({
+        name: 'Task',
     });
-    useHostStyles(app);
+    const result = useToolResult(client.tasks.getTask);
 
-    return <h1>{user?.name}</h1>;
+    if (result?.status !== 200) {
+        return null;
+    }
+
+    return <h1>{result.body.title}</h1>;
 }
 ```
 
+Import `ToolClient` with `import type`. The page needs only its types, and a plain import would bundle the whole client into the page.
+
 The page builds once per process. On a serverless platform, deploy the component's source and `esbuild` with the function.
+
+### Calling tools from the page
+
+The client's methods match the fetch client's. Each call goes through the host as the person in the chat, and answers with the route's `{ status, body }`:
+
+```tsx title="src/views/task-card.tsx"
+const markDone = () =>
+    client.tasks.updateTask({
+        params: {
+            id: result.body.id,
+        },
+        body: {
+            done: true,
+        },
+    });
+
+return <button onClick={markDone}>Mark as done</button>;
+```
+
+The result carries no headers, because a tool result has none.
 
 ### Tools only a view calls
 
