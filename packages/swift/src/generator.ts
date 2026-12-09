@@ -596,9 +596,7 @@ const unknownCaseName = (caseNames: string[]): string => {
     return candidate;
 };
 
-const emitStringEnum = (writer: SwiftWriter, name: string, cases: string[], unknownCase: boolean, description?: string): void => {
-    writer.blank();
-    writer.docComment(description);
+const emitStringEnum = (writer: SwiftWriter, name: string, cases: string[], unknownCase: boolean): void => {
     const caseNames = enumCaseNames(cases);
     if (!unknownCase) {
         writer.block(`public enum ${name}: String, Codable, Sendable`, () => {
@@ -685,7 +683,7 @@ const emitTypes = (
         if (type.kind === 'struct') {
             emitStruct(writer, type, context, ownedTypeMap, ownedTypeLookup);
         } else if (type.kind === 'enum') {
-            emitStringEnum(writer, type.name, type.cases, type.unknownCase, type.description);
+            emitStringEnum(writer, type.name, type.cases, type.unknownCase);
         } else {
             emitDiscriminatedEnum(
                 writer,
@@ -712,7 +710,9 @@ const emitOwnedTypes = (
         if (!ownedType) continue;
         const shortName = shortTypeName(ownedName, ownerName);
         if (ownedType.kind === 'enum') {
-            emitStringEnum(writer, shortName, ownedType.cases, ownedType.unknownCase, ownedType.description);
+            writer.blank();
+            writer.docComment(ownedType.description);
+            emitStringEnum(writer, shortName, ownedType.cases, ownedType.unknownCase);
         } else if (ownedType.kind === 'struct') {
             emitStruct(writer, { ...ownedType, name: shortName }, context, ownedTypeMap, ownedTypeLookup, ownedName);
         } else if (ownedType.kind === 'discriminated-enum') {

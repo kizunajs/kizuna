@@ -240,8 +240,6 @@ object API {
     )
 
     /** A role a caller holds. */
-
-    /** A role a caller holds. */
     @Serializable(with = Role.Serializer::class)
     sealed interface Role : KizunaQueryValue {
         data object ADMIN : Role {
@@ -268,8 +266,6 @@ object API {
             }
         }
     }
-
-    /** A permission a role holds, as `resource:verb`. */
 
     /** A permission a role holds, as `resource:verb`. */
     @Serializable(with = Permission.Serializer::class)

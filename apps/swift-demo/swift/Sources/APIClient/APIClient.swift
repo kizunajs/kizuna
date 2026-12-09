@@ -440,8 +440,6 @@ public enum API {
     }
 
     /// A role a caller holds.
-
-    /// A role a caller holds.
     public enum Role: RawRepresentable, Codable, Sendable, Hashable {
         case admin
         case owner
@@ -473,8 +471,6 @@ public enum API {
             try container.encode(rawValue)
         }
     }
-
-    /// A permission a role holds, as `resource:verb`.
 
     /// A permission a role holds, as `resource:verb`.
     public enum Permission: RawRepresentable, Codable, Sendable, Hashable {
