@@ -1251,6 +1251,97 @@ routes:
             optional: false
             schema:
               kind: boolean
+  workspace.getMe:
+    method: GET
+    path: /workspace/me
+    statuses:
+      - 200
+      - 401
+      - 403
+    deprecated: false
+    responses:
+      "200":
+        kind: object
+        fields:
+          roles:
+            optional: false
+            schema:
+              kind: array
+              element:
+                kind: enum
+                values:
+                  - admin
+                  - owner
+                extensible: true
+          permissions:
+            optional: false
+            schema:
+              kind: array
+              element:
+                kind: enum
+                values:
+                  - invite:cancel
+                  - invite:send
+                  - workspace:delete
+                  - workspace:read
+                  - workspace:transfer
+                extensible: true
+      "401":
+        kind: object
+        fields:
+          type:
+            optional: false
+            schema:
+              kind: string
+          title:
+            optional: false
+            schema:
+              kind: string
+          status:
+            optional: false
+            schema:
+              kind: number
+          detail:
+            optional: false
+            schema:
+              kind: string
+          code:
+            optional: true
+            schema:
+              kind: enum
+              values:
+                - expired_token
+                - forbidden
+                - not_found
+                - unauthenticated
+      "403":
+        kind: object
+        fields:
+          type:
+            optional: false
+            schema:
+              kind: string
+          title:
+            optional: false
+            schema:
+              kind: string
+          status:
+            optional: false
+            schema:
+              kind: number
+          detail:
+            optional: false
+            schema:
+              kind: string
+          code:
+            optional: true
+            schema:
+              kind: enum
+              values:
+                - expired_token
+                - forbidden
+                - not_found
+                - unauthenticated
   workspace.getWorkspace:
     method: GET
     path: /workspace

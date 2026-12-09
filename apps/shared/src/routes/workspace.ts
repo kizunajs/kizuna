@@ -3,6 +3,8 @@ import { db } from '../db';
 import { ProblemDetailsSchema } from 'kizunajs/schemas';
 import { z } from 'zod';
 import { k } from '../k';
+import { permissions } from '../permissions';
+import { roles } from '../roles';
 import { UserSchema } from './users';
 
 const workspaceMembers = k.routes.workspace.members({
@@ -113,6 +115,26 @@ const workspaceMembers = k.routes.workspace.members({
 });
 
 const workspaceInfo = k.routes.workspace({
+    getMe: k
+        .route({
+            method: 'GET',
+            path: '/workspace/me',
+            auth: 'member',
+            responses: {
+                200: z.object({
+                    roles: z.array(roles.schema),
+                    permissions: z.array(permissions.schema),
+                }),
+            },
+            summary: 'Get the roles and permissions of the signed-in member',
+        })
+        .handler(({ auth }) => ({
+            status: 200,
+            body: {
+                roles: [auth.member.role].flat(),
+                permissions: [...auth.member.permissions],
+            },
+        })),
     getWorkspace: k
         .route({
             method: 'GET',

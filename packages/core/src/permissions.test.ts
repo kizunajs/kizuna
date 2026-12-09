@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Kizuna } from './kizuna.js';
 import { isPermissions, isRoles } from './permissions.js';
+import { readMetaExtensible, readMetaId } from './zod-internals.js';
 
 const permissions = Kizuna.permissions({
     workspace: ['read', 'update', 'delete'],
@@ -31,6 +32,11 @@ describe('Kizuna.permissions', () => {
         ]);
         expect(permissions.schema.options).toEqual(permissions.names);
         expect(isPermissions(permissions)).toBe(true);
+    });
+
+    it('names its schema Permission, so every client shares one type that takes names it does not know', () => {
+        expect(readMetaId(permissions.schema)).toBe('Permission');
+        expect(readMetaExtensible(permissions.schema)).toBe(true);
     });
 
     it('rejects an empty catalog and an empty entry', () => {
@@ -124,6 +130,14 @@ describe('Kizuna.roles from a catalog', () => {
 
     it('rejects an empty role set', () => {
         expect(() => Kizuna.roles(permissions, {})).toThrow(/at least one role/);
+    });
+});
+
+describe('Kizuna.roles schema', () => {
+    it('is named Role, so every client shares one type that takes names it does not know', () => {
+        expect(readMetaId(roles.schema)).toBe('Role');
+        expect(readMetaExtensible(roles.schema)).toBe(true);
+        expect(readMetaId(Kizuna.roles(['viewer']).schema)).toBe('Role');
     });
 });
 

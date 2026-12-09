@@ -439,6 +439,85 @@ public enum API {
         }
     }
 
+    /// A role a caller holds.
+
+    /// A role a caller holds.
+    public enum Role: RawRepresentable, Codable, Sendable, Hashable {
+        case admin
+        case owner
+        case unknown(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "admin": self = .admin
+            case "owner": self = .owner
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .admin: return "admin"
+            case .owner: return "owner"
+            case let .unknown(value): return value
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            self.init(rawValue: try container.decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
+    /// A permission a role holds, as `resource:verb`.
+
+    /// A permission a role holds, as `resource:verb`.
+    public enum Permission: RawRepresentable, Codable, Sendable, Hashable {
+        case workspaceRead
+        case workspaceDelete
+        case workspaceTransfer
+        case inviteSend
+        case inviteCancel
+        case unknown(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "workspace:read": self = .workspaceRead
+            case "workspace:delete": self = .workspaceDelete
+            case "workspace:transfer": self = .workspaceTransfer
+            case "invite:send": self = .inviteSend
+            case "invite:cancel": self = .inviteCancel
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .workspaceRead: return "workspace:read"
+            case .workspaceDelete: return "workspace:delete"
+            case .workspaceTransfer: return "workspace:transfer"
+            case .inviteSend: return "invite:send"
+            case .inviteCancel: return "invite:cancel"
+            case let .unknown(value): return value
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            self.init(rawValue: try container.decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
     public struct GuardDenial: Codable, Sendable, Equatable {
 
         public enum Code: String, Codable, Sendable {
@@ -1960,6 +2039,46 @@ public final class APIClient: Sendable {
             case decoding(Swift.Error, statusCode: Int, data: Foundation.Data)
             case unexpectedStatus(Int, Foundation.Data)
             case badRequest(APIClient.ValidationError)
+
+            public var isCancelled: Bool {
+                if case .cancelled = self { return true }
+                return false
+            }
+        }
+    }
+
+    public enum WorkspaceGetMe {
+
+        public struct Response: Codable, Sendable, Equatable {
+            public let roles: [API.Role]
+            public let permissions: [API.Permission]
+
+            public init(
+                roles: [API.Role],
+                permissions: [API.Permission]
+            ) {
+                self.roles = roles
+                self.permissions = permissions
+            }
+        }
+
+        public struct Result: Sendable {
+            public let body: Response
+
+            public init(body: Response) {
+                self.body = body
+            }
+        }
+
+        public enum Failure: Swift.Error, Sendable, KizunaDecodableFailure {
+            case requestFailed(Swift.Error)
+            case invalidRequest
+            case cancelled
+            case invalidResponse
+            case decoding(Swift.Error, statusCode: Int, data: Foundation.Data)
+            case unexpectedStatus(Int, Foundation.Data)
+            case unauthorized(API.GuardDenial)
+            case forbidden(API.GuardDenial)
 
             public var isCancelled: Bool {
                 if case .cancelled = self { return true }
@@ -4339,6 +4458,29 @@ public struct APIWorkspaceClient: Sendable {
 
     init(client: APIClient) {
         self.client = client
+    }
+
+    /// Get the roles and permissions of the signed-in member
+    public func getMe() async throws(APIClient.WorkspaceGetMe.Failure) -> APIClient.WorkspaceGetMe.Result {
+        let path = "/workspace/me"
+        let url = try Kizuna.makeURL(baseURL: client.baseURL, path: path, queryItems: [], failure: APIClient.WorkspaceGetMe.Failure.self)
+        var request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: client.timeout)
+        request.httpMethod = "GET"
+        for (name, value) in client.requestContextHeaders { request.setValue(value, forHTTPHeaderField: name) }
+        let (data, statusCode, _) = try await Kizuna.send(&request, session: client.session, retry: client.retry, requestMiddleware: client.requestMiddleware, responseMiddleware: client.responseMiddleware, failure: APIClient.WorkspaceGetMe.Failure.self)
+        switch statusCode {
+        case 200:
+            let body = try Kizuna.decode(APIClient.WorkspaceGetMe.Response.self, from: data, using: client.decoder, statusCode: statusCode, failure: APIClient.WorkspaceGetMe.Failure.self)
+            return APIClient.WorkspaceGetMe.Result(body: body)
+        case 401:
+            let payload = try Kizuna.decode(API.GuardDenial.self, from: data, using: client.decoder, statusCode: statusCode, failure: APIClient.WorkspaceGetMe.Failure.self)
+            throw APIClient.WorkspaceGetMe.Failure.unauthorized(payload)
+        case 403:
+            let payload = try Kizuna.decode(API.GuardDenial.self, from: data, using: client.decoder, statusCode: statusCode, failure: APIClient.WorkspaceGetMe.Failure.self)
+            throw APIClient.WorkspaceGetMe.Failure.forbidden(payload)
+        default:
+            throw APIClient.WorkspaceGetMe.Failure.unexpectedStatus(statusCode, data)
+        }
     }
 
     /// Get workspace info

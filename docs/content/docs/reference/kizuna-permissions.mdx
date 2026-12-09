@@ -21,10 +21,10 @@ export const permissions = Kizuna.permissions({
 });
 ```
 
-| Property              | Description                                                |
-| --------------------- | ---------------------------------------------------------- |
-| `permissions.catalog` | The catalog as declared.                                   |
-| `permissions.names`   | Every permission as `resource:verb`.                       |
-| `permissions.schema`  | A zod enum of `names`, for a body that sends a permission. |
+| Property              | Description                                                                                                 |
+| --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `permissions.catalog` | The catalog as declared.                                                                                    |
+| `permissions.names`   | Every permission as `resource:verb`.                                                                        |
+| `permissions.schema`  | A zod enum of `names`, for a body or a response that carries permissions. The clients call it `Permission`. |
 
 Pass it to [`Kizuna.roles`](/docs/reference/kizuna-roles) to build roles that hold permissions. See [Access Control](/docs/access-control).

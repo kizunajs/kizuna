@@ -202,6 +202,22 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(count, 1)
     }
 
+    func testGetMeReturnsTheMembersPermissions() async throws {
+        let url = URL(string: ProcessInfo.processInfo.environment["API_BASE_URL"] ?? "http://localhost:8000")!
+        let admin = APIClient(baseURL: url, requestMiddleware: { request in
+            request.setValue("wst_admin", forHTTPHeaderField: "x-workspace-token")
+        })
+        let me = try await admin.workspace.getMe().body
+        XCTAssertEqual(me.roles, [.admin])
+        XCTAssertTrue(me.permissions.contains(.inviteSend))
+        XCTAssertFalse(me.permissions.contains(.workspaceDelete))
+    }
+
+    func testAPermissionThisClientDoesNotKnowDecodesAsUnknown() throws {
+        let decoded = try JSONDecoder().decode([API.Permission].self, from: Data(#"["invite:send", "report:export"]"#.utf8))
+        XCTAssertEqual(decoded, [.inviteSend, .unknown("report:export")])
+    }
+
     func testSearchUsersCoercedQuery() async throws {
         let response = try await client.users.searchUsers(
             .query(q: "ada", limit: 5, cursor: 0)
