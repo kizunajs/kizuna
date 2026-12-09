@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from 'vitest';
-import { useToolResult, useView } from './react.js';
+import { useToolInput, useToolResult, useView } from './react.js';
 
 type GetTaskResult =
     | {
@@ -19,7 +19,12 @@ type GetTaskResult =
 
 interface ToolClient {
     tasks: {
-        getTask: (args: { params: { id: string } }) => Promise<GetTaskResult>;
+        getTask: (args: { params: { id: string }; headers?: Record<string, string>; fetchOptions?: RequestInit }) => Promise<GetTaskResult>;
+        listTasks: (args?: {
+            query?: { folder?: string };
+            headers?: Record<string, string>;
+            fetchOptions?: RequestInit;
+        }) => Promise<GetTaskResult>;
     };
 }
 
@@ -39,5 +44,37 @@ describe('useToolResult', () => {
 
         // @ts-expect-error A group is not a method.
         useToolResult(client.tasks);
+    });
+});
+
+describe('useToolInput', () => {
+    it('types the input as the arguments of the method it is given, without headers or fetch options', () => {
+        const { client } = useView<ToolClient>({
+            name: 'Task',
+        });
+
+        expectTypeOf(useToolInput(client.tasks.getTask)).toEqualTypeOf<
+            | {
+                  params: {
+                      id: string;
+                  };
+              }
+            | undefined
+        >();
+    });
+
+    it('types the input of a method whose arguments are optional', () => {
+        const { client } = useView<ToolClient>({
+            name: 'Task',
+        });
+
+        expectTypeOf(useToolInput(client.tasks.listTasks)).toEqualTypeOf<
+            | {
+                  query?: {
+                      folder?: string;
+                  };
+              }
+            | undefined
+        >();
     });
 });

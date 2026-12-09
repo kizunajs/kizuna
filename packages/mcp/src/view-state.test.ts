@@ -154,9 +154,9 @@ describe('the result a host sends a view', () => {
             told += 1;
         });
 
-        view.receive(success);
+        view.receiveResult(success);
 
-        expect(view.read()).toEqual({
+        expect(view.readResult()).toEqual({
             status: 200,
             body: {
                 done: true,
@@ -169,7 +169,7 @@ describe('the result a host sends a view', () => {
     it('ignores a result kizuna did not write', () => {
         const view = new ViewState();
 
-        view.receive({
+        view.receiveResult({
             content: [
                 {
                     type: 'text',
@@ -178,6 +178,21 @@ describe('the result a host sends a view', () => {
             ],
         });
 
-        expect(view.read()).toBeUndefined();
+        expect(view.readResult()).toBeUndefined();
+    });
+});
+
+describe('the input a host sends a view', () => {
+    it('keeps the arguments the model sent, and tells each listener', () => {
+        const view = new ViewState();
+        let told = 0;
+        view.subscribe(() => {
+            told += 1;
+        });
+
+        view.receiveInput(updateTask);
+
+        expect(view.readInput()).toEqual(updateTask);
+        expect(told).toBe(1);
     });
 });

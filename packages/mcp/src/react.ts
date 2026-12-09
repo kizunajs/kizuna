@@ -8,6 +8,13 @@ import { clientAt, ViewState, VIEW } from './view-state.js';
 export type ToolResultOf<Method> = Method extends (...args: never[]) => Promise<infer Result> ? Result : never;
 
 /**
+ * The arguments a method of a view's client takes, as a tool's input.
+ */
+export type ToolInputOf<Method> = Method extends (args: infer Args) => Promise<unknown>
+    ? Omit<NonNullable<Args>, 'headers' | 'fetchOptions'>
+    : never;
+
+/**
  * What a view's page tells the host about itself.
  */
 export interface ViewOptions {
@@ -39,6 +46,12 @@ export interface View<Client> {
     app: App | null;
 }
 
+const viewOf = (method: unknown): ViewState => {
+    const view = (method as Record<typeof VIEW, ViewState | undefined>)[VIEW];
+    if (view === undefined) throw new Error('Pass a method of the client useView returns.');
+    return view;
+};
+
 /**
  * Connects a view's page to the host, and returns a client that calls the API's
  * tools through it. It also applies the host's colors and fonts to the page.
@@ -64,7 +77,8 @@ export const useView = <Client extends object>(options: ViewOptions): View<Clien
         },
         capabilities: {},
         onAppCreated: (created) => {
-            created.ontoolresult = (result) => view.receive(result);
+            created.ontoolinput = (params) => view.receiveInput(params.arguments ?? {});
+            created.ontoolresult = (result) => view.receiveResult(result);
         },
     });
     useHostStyles(app);
@@ -92,7 +106,23 @@ export const useView = <Client extends object>(options: ViewOptions): View<Clien
  * ```
  */
 export const useToolResult = <Method extends (...args: never[]) => Promise<unknown>>(method: Method): ToolResultOf<Method> | undefined => {
-    const view = (method as unknown as Record<typeof VIEW, ViewState | undefined>)[VIEW];
-    if (view === undefined) throw new Error('useToolResult takes a method of the client useView returns.');
-    return useSyncExternalStore(view.subscribe, view.read) as ToolResultOf<Method> | undefined;
+    const view = viewOf(method);
+    return useSyncExternalStore(view.subscribe, view.readResult) as ToolResultOf<Method> | undefined;
+};
+
+/**
+ * Returns the arguments the model called the tool with, typed as the method you
+ * pass, or `undefined` until they arrive. They come before the tool has run,
+ * so the server has not checked them yet.
+ *
+ * @example
+ * ```tsx
+ * const input = useToolInput(client.tasks.listTasks);
+ *
+ * return <h1>Tasks in {input?.query.folder}</h1>;
+ * ```
+ */
+export const useToolInput = <Method extends (...args: never[]) => Promise<unknown>>(method: Method): ToolInputOf<Method> | undefined => {
+    const view = viewOf(method);
+    return useSyncExternalStore(view.subscribe, view.readInput) as ToolInputOf<Method> | undefined;
 };

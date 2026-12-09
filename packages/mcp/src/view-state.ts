@@ -45,10 +45,11 @@ const envelopeOf = (result: CallToolResult): Envelope | undefined => {
 };
 
 /**
- * A page's connection to its host: the tool result the host sent, and calls
- * that wait until the host connects.
+ * A page's connection to its host: the tool input and result the host sent,
+ * and calls that wait until the host connects.
  */
 export class ViewState {
+    input: Record<string, unknown> | undefined;
     result: Envelope | undefined;
     private readonly listeners = new Set<() => void>();
     private connect: (app: App) => void = () => {};
@@ -61,12 +62,23 @@ export class ViewState {
         return () => this.listeners.delete(listener);
     };
 
-    readonly read = (): Envelope | undefined => this.result;
+    readonly readInput = (): Record<string, unknown> | undefined => this.input;
 
-    receive(result: CallToolResult): void {
+    readonly readResult = (): Envelope | undefined => this.result;
+
+    receiveInput(input: Record<string, unknown>): void {
+        this.input = input;
+        this.tellListeners();
+    }
+
+    receiveResult(result: CallToolResult): void {
         const envelope = envelopeOf(result);
         if (envelope === undefined) return;
         this.result = envelope;
+        this.tellListeners();
+    }
+
+    private tellListeners(): void {
         for (const listener of this.listeners) listener();
     }
 

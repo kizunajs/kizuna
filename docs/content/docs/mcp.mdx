@@ -320,6 +320,18 @@ return <button onClick={markDone}>Mark as done</button>;
 
 The result carries no headers, because a tool result has none.
 
+### The arguments the model sent
+
+`useToolInput` returns the arguments the model called the tool with, typed from the route. Use it for controls that start from the model's choice, like a folder picker that opens on the folder the model asked about:
+
+```tsx title="src/views/task-list.tsx"
+const input = useToolInput(client.tasks.listTasks);
+
+return <FolderPicker selected={input?.query.folder} />;
+```
+
+The arguments arrive before the tool runs, so the server has not checked them yet. When they fail validation, the result is a `400`.
+
 ### Tools only a view calls
 
 A page often calls tools the model has no reason to see, like one that loads the next page of rows. `visibility` keeps a tool from the model while a page can still call it:
