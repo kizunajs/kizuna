@@ -1,6 +1,6 @@
 {
   "name": "@kizunajs/cli",
-  "version": "2.0.0-beta.48",
+  "version": "2.0.0-beta.49",
   "description": "Command line tooling for Kizuna.js",
   "keywords": [
     "kizunajs",
