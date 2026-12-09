@@ -1,3 +1,4 @@
+import type { McpUiHostContext } from '@modelcontextprotocol/ext-apps';
 import { describe, expectTypeOf, it } from 'vitest';
 import { useToolInput, useToolResult, useView } from './react.js';
 
@@ -76,5 +77,29 @@ describe('useToolInput', () => {
               }
             | undefined
         >();
+    });
+});
+
+describe('useView', () => {
+    it('returns what the host says about where the page is shown', () => {
+        const { host, error } = useView<ToolClient>({
+            name: 'Task',
+        });
+
+        expectTypeOf(host).toEqualTypeOf<McpUiHostContext | undefined>();
+        expectTypeOf(error).toEqualTypeOf<Error | null>();
+    });
+
+    it('takes only the display modes MCP Apps names', () => {
+        useView<ToolClient>({
+            name: 'Task',
+            displayModes: ['inline', 'fullscreen'],
+        });
+
+        useView<ToolClient>({
+            name: 'Task',
+            // @ts-expect-error A display mode MCP Apps does not name.
+            displayModes: ['sidebar'],
+        });
     });
 });

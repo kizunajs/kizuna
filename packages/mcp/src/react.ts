@@ -1,4 +1,4 @@
-import { useApp, useHostStyles, type App } from '@modelcontextprotocol/ext-apps/react';
+import { useApp, useHostStyles, type App, type McpUiDisplayMode, type McpUiHostContext } from '@modelcontextprotocol/ext-apps/react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { clientAt, ViewState, VIEW } from './view-state.js';
 
@@ -28,6 +28,16 @@ export interface ViewOptions {
      * @default '1.0.0'
      */
     version?: string;
+    /**
+     * The ways the page can be shown. Name `'fullscreen'` to let the page ask
+     * for it with `app.requestDisplayMode`.
+     *
+     * @example
+     * ```ts
+     * displayModes: ['inline', 'fullscreen'],
+     * ```
+     */
+    displayModes?: McpUiDisplayMode[];
 }
 
 /**
@@ -44,6 +54,16 @@ export interface View<Client> {
      * `null` until it connects.
      */
     app: App | null;
+    /**
+     * What the host says about where the page is shown, like its theme, display
+     * mode and safe area, or `undefined` until it connects. The page renders
+     * again when the host changes it.
+     */
+    host: McpUiHostContext | undefined;
+    /**
+     * Why the page could not connect to the host, or `null`.
+     */
+    error: Error | null;
 }
 
 const viewOf = (method: unknown): ViewState => {
@@ -70,25 +90,38 @@ const viewOf = (method: unknown): ViewState => {
 export const useView = <Client extends object>(options: ViewOptions): View<Client> => {
     const [view] = useState(() => new ViewState());
     const [client] = useState(() => clientAt(view, []) as Client);
-    const { app } = useApp({
+    const [host, setHost] = useState<McpUiHostContext>();
+    const { app, error } = useApp({
         appInfo: {
             name: options.name,
             version: options.version ?? '1.0.0',
         },
-        capabilities: {},
+        capabilities: {
+            availableDisplayModes: options.displayModes,
+        },
         onAppCreated: (created) => {
-            created.ontoolinput = (params) => view.receiveInput(params.arguments ?? {});
-            created.ontoolresult = (result) => view.receiveResult(result);
+            created.addEventListener('toolinput', (params) => view.receiveInput(params.arguments ?? {}));
+            created.addEventListener('toolresult', (result) => view.receiveResult(result));
         },
     });
     useHostStyles(app);
     useEffect(() => {
-        if (app !== null) view.attach(app);
+        if (app === null) return;
+        view.attach(app);
+        const readHost = () =>
+            setHost({
+                ...app.getHostContext(),
+            });
+        readHost();
+        app.addEventListener('hostcontextchanged', readHost);
+        return () => app.removeEventListener('hostcontextchanged', readHost);
     }, [app, view]);
 
     return {
         client,
         app,
+        host,
+        error,
     };
 };
 

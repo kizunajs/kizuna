@@ -3,7 +3,7 @@ title: useView
 description: Connect an MCP Apps view's page to the host, and call tools through it.
 ---
 
-Connect a view's page to the host that shows it. It applies the host's colors and fonts, and returns a client that calls this API's tools through the host.
+Connect a view's page to the host that shows it. It applies the host's colors and fonts, and returns a client that calls this API's tools through the host, and what the host says about where the page is shown.
 
 ```sh
 npm install @modelcontextprotocol/ext-apps react react-dom
@@ -26,17 +26,20 @@ useView<Client>(options: ViewOptions): View<Client>
 
 ### `ViewOptions`
 
-| Field     | Type     | Required | Description                                      |
-| --------- | -------- | -------- | ------------------------------------------------ |
-| `name`    | `string` | Yes      | The page's name, as the host shows it            |
-| `version` | `string` | No       | The page's version. Leaving it out sends `1.0.0` |
+| Field          | Type                 | Required | Description                                                                                                                 |
+| -------------- | -------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `name`         | `string`             | Yes      | The page's name, as the host shows it                                                                                       |
+| `version`      | `string`             | No       | The page's version. Leaving it out sends `1.0.0`                                                                            |
+| `displayModes` | `McpUiDisplayMode[]` | No       | The ways the page can be shown: `'inline'`, `'fullscreen'` or `'pip'`. Name one to ask for it with `app.requestDisplayMode` |
 
 ## Returns
 
-| Field    | Type          | Description                                                                                                          |
-| -------- | ------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `client` | `Client`      | The fetch client's methods for the routes a page may call. Each answers with `{ status, body }`, and empty `headers` |
-| `app`    | `App \| null` | The connection to the host from `@modelcontextprotocol/ext-apps`, or `null` until it connects                        |
+| Field    | Type                            | Description                                                                                                                                                   |
+| -------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `client` | `Client`                        | The fetch client's methods for the routes a page may call. Each answers with `{ status, body }`, and empty `headers`                                          |
+| `app`    | `App \| null`                   | The connection to the host from `@modelcontextprotocol/ext-apps`, or `null` until it connects                                                                 |
+| `host`   | `McpUiHostContext \| undefined` | Where the host shows the page, like its `theme`, `displayMode` and `safeAreaInsets`, or `undefined` until it connects. The page renders again when it changes |
+| `error`  | `Error \| null`                 | Why the page could not connect to the host, or `null`                                                                                                         |
 
 A call made before the host connects waits for it.
 
