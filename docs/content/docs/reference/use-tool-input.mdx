@@ -1,0 +1,48 @@
+---
+title: useToolInput
+description: Read the arguments the model called an MCP Apps view's tool with.
+---
+
+Read the arguments the model called the tool with, typed from its route.
+
+```ts
+import { useToolInput } from '@kizunajs/mcp/react';
+```
+
+## Parameters
+
+```ts
+useToolInput(method): Input | undefined
+```
+
+| Parameter | Type   | Required | Description                                                                                              |
+| --------- | ------ | -------- | -------------------------------------------------------------------------------------------------------- |
+| `method`  | method | Yes      | The method of the client [`useView`](/docs/reference/use-view) returns for the tool that opened the page |
+
+## Returns
+
+The route's `{ params, query, body }`, as the method you pass takes them. `undefined` until the host sends them.
+
+The arguments arrive before the tool runs, so the server has not checked them yet.
+
+## Example
+
+```tsx title="src/views/task-list.tsx"
+import { useToolInput, useView } from '@kizunajs/mcp/react';
+import type { ToolClient } from '../lib/api-client.generated';
+
+export default function TaskList() {
+    const { client } = useView<ToolClient>({
+        name: 'Tasks',
+    });
+    const input = useToolInput(client.tasks.listTasks);
+
+    return <h1>Tasks in {input?.query.folder}</h1>;
+}
+```
+
+## See also
+
+- [The arguments the model sent](/docs/mcp#the-arguments-the-model-sent)
+- [`useToolResult`](/docs/reference/use-tool-result)
+- [`useView`](/docs/reference/use-view)

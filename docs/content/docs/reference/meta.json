@@ -30,6 +30,7 @@
         "define-mcp-view",
         "html-from-react",
         "use-view",
-        "use-tool-result"
+        "use-tool-result",
+        "use-tool-input"
     ]
 }
