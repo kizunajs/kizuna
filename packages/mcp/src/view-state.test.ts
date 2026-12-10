@@ -212,7 +212,16 @@ describe('the input a host sends a view', () => {
 
         view.receiveInput(updateTask);
 
-        expect(view.readInput()).toEqual(updateTask);
+        expect(view.readInputOf('tasks.updateTask')).toEqual(updateTask);
         expect(told).toBe(1);
+    });
+
+    it('keeps the input for the tool it is for, when the host names one', () => {
+        const view = new ViewState();
+
+        view.receiveInput(updateTask, 'tasks_update_task');
+
+        expect(view.readInputOf('tasks.updateTask')).toEqual(updateTask);
+        expect(view.readInputOf('tasks.getTask')).toBeUndefined();
     });
 });

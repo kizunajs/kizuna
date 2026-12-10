@@ -21,7 +21,7 @@ useToolInput(method): Input | undefined
 
 ## Returns
 
-The route's `{ params, query, body }`, as the method you pass takes them. `undefined` until the host sends them.
+The route's `{ params, query, body }`, as the method you pass takes them. `undefined` until the host sends them, and when the host says another tool opened the page.
 
 The arguments arrive before the tool runs, so the server has not checked them yet.
 

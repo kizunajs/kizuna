@@ -100,7 +100,9 @@ export const useView = <Client extends object>(options: ViewOptions): View<Clien
             availableDisplayModes: options.displayModes,
         },
         onAppCreated: (created) => {
-            created.addEventListener('toolinput', (params) => view.receiveInput(params.arguments ?? {}));
+            created.addEventListener('toolinput', (params) =>
+                view.receiveInput(params.arguments ?? {}, created.getHostContext()?.toolInfo?.tool.name)
+            );
             created.addEventListener('toolresult', (result) => view.receiveResult(result));
         },
     });
@@ -146,9 +148,9 @@ export const useToolResult = <Method extends (...args: never[]) => Promise<unkno
 };
 
 /**
- * Returns the arguments the model called the tool with, typed as the method you
- * pass, or `undefined` until they arrive. They come before the tool has run,
- * so the server has not checked them yet.
+ * Returns the arguments the model called the tool with, before the server has
+ * checked them, typed as the method you pass. It is `undefined` until they
+ * arrive, and when the host says another tool opened the page.
  *
  * @example
  * ```tsx
@@ -159,5 +161,6 @@ export const useToolResult = <Method extends (...args: never[]) => Promise<unkno
  */
 export const useToolInput = <Method extends (...args: never[]) => Promise<unknown>>(method: Method): ToolInputOf<Method> | undefined => {
     const view = viewOf(method);
-    return useSyncExternalStore(view.subscribe, view.readInput) as ToolInputOf<Method> | undefined;
+    const key = (method as unknown as Record<typeof KEY, string>)[KEY];
+    return useSyncExternalStore(view.subscribe, () => view.readInputOf(key)) as ToolInputOf<Method> | undefined;
 };

@@ -349,6 +349,8 @@ if (shown?.status === 200) {
 }
 ```
 
+`useToolInput` works the same way when the host says which tool opened the page. When it does not, every method gets the arguments.
+
 ### Fullscreen and the host's theme
 
 `host` is what the host says about where the page is shown, like its theme, display mode and safe area. The page renders again when the host changes it. Name the display modes the page supports, and it can ask for one with `app.requestDisplayMode`:
