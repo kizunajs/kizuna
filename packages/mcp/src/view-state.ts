@@ -5,11 +5,16 @@ export interface Envelope {
     status: number;
     body: unknown;
     headers: Record<string, string>;
+    tool?: string;
 }
 
 export type CallToolResult = Awaited<ReturnType<App['callServerTool']>>;
 
 export const VIEW = Symbol('kizuna.view');
+
+export const KEY = Symbol('kizuna.key');
+
+export const TOOL_KEY_META = 'io.kizunajs/tool';
 
 const isEnvelope = (value: unknown): value is { status: number; body: unknown } =>
     typeof value === 'object' && value !== null && typeof (value as { status?: unknown }).status === 'number' && 'body' in value;
@@ -37,10 +42,16 @@ const textOf = (result: CallToolResult): string | undefined => {
 const envelopeOf = (result: CallToolResult): Envelope | undefined => {
     const envelope = isEnvelope(result.structuredContent) ? result.structuredContent : readJson(textOf(result) ?? '');
     if (!isEnvelope(envelope)) return undefined;
+    const tool = result._meta?.[TOOL_KEY_META];
     return {
         status: envelope.status,
         body: envelope.body,
         headers: {},
+        ...(typeof tool === 'string'
+            ? {
+                  tool,
+              }
+            : {}),
     };
 };
 
@@ -64,7 +75,12 @@ export class ViewState {
 
     readonly readInput = (): Record<string, unknown> | undefined => this.input;
 
-    readonly readResult = (): Envelope | undefined => this.result;
+    /**
+     * The result, when the tool at `key` answered it or the server named no
+     * tool.
+     */
+    readonly readResultOf = (key: string): Envelope | undefined =>
+        this.result?.tool === undefined || this.result.tool === key ? this.result : undefined;
 
     receiveInput(input: Record<string, unknown>): void {
         this.input = input;
@@ -110,6 +126,7 @@ export const clientAt = (view: ViewState, path: string[]): unknown =>
     new Proxy(() => {}, {
         get: (_, property) => {
             if (property === VIEW) return view;
+            if (property === KEY) return path.join('.');
             if (property === 'then' || typeof property === 'symbol') return undefined;
             return clientAt(view, [...path, property]);
         },

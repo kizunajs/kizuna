@@ -1,6 +1,6 @@
 import { useApp, useHostStyles, type App, type McpUiDisplayMode, type McpUiHostContext } from '@modelcontextprotocol/ext-apps/react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { clientAt, ViewState, VIEW } from './view-state.js';
+import { clientAt, KEY, ViewState, VIEW } from './view-state.js';
 
 /**
  * The result a method of a view's client answers with.
@@ -127,7 +127,8 @@ export const useView = <Client extends object>(options: ViewOptions): View<Clien
 
 /**
  * Returns the result of the tool the host showed this page for, typed as the
- * method you pass, or `undefined` until it arrives.
+ * method you pass. It is `undefined` until the result arrives, and when another
+ * tool opened the page.
  *
  * @example
  * ```tsx
@@ -140,7 +141,8 @@ export const useView = <Client extends object>(options: ViewOptions): View<Clien
  */
 export const useToolResult = <Method extends (...args: never[]) => Promise<unknown>>(method: Method): ToolResultOf<Method> | undefined => {
     const view = viewOf(method);
-    return useSyncExternalStore(view.subscribe, view.readResult) as ToolResultOf<Method> | undefined;
+    const key = (method as unknown as Record<typeof KEY, string>)[KEY];
+    return useSyncExternalStore(view.subscribe, () => view.readResultOf(key)) as ToolResultOf<Method> | undefined;
 };
 
 /**

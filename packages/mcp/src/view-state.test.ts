@@ -1,6 +1,6 @@
 import type { App } from '@modelcontextprotocol/ext-apps';
 import { describe, expect, it } from 'vitest';
-import { clientAt, ViewState, VIEW, type CallToolResult } from './view-state.js';
+import { clientAt, KEY, TOOL_KEY_META, ViewState, VIEW, type CallToolResult } from './view-state.js';
 
 interface ToolClient {
     tasks: {
@@ -144,6 +144,12 @@ describe('a view client', () => {
 
         expect((client.tasks.updateTask as unknown as Record<symbol, unknown>)[VIEW]).toBe(view);
     });
+
+    it('knows the dotted key of each method', () => {
+        const client = clientAt(new ViewState(), []) as ToolClient;
+
+        expect((client.tasks.updateTask as unknown as Record<symbol, unknown>)[KEY]).toBe('tasks.updateTask');
+    });
 });
 
 describe('the result a host sends a view', () => {
@@ -156,7 +162,7 @@ describe('the result a host sends a view', () => {
 
         view.receiveResult(success);
 
-        expect(view.readResult()).toEqual({
+        expect(view.readResultOf('tasks.updateTask')).toEqual({
             status: 200,
             body: {
                 done: true,
@@ -178,7 +184,21 @@ describe('the result a host sends a view', () => {
             ],
         });
 
-        expect(view.readResult()).toBeUndefined();
+        expect(view.readResultOf('tasks.updateTask')).toBeUndefined();
+    });
+
+    it('keeps the result for the tool that answered it, when the server names one', () => {
+        const view = new ViewState();
+
+        view.receiveResult({
+            ...success,
+            _meta: {
+                [TOOL_KEY_META]: 'tasks.getTask',
+            },
+        });
+
+        expect(view.readResultOf('tasks.getTask')?.status).toBe(200);
+        expect(view.readResultOf('tasks.updateTask')).toBeUndefined();
     });
 });
 

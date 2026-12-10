@@ -332,6 +332,23 @@ return <FolderPicker selected={input?.query.folder} />;
 
 The arguments arrive before the tool runs, so the server has not checked them yet. When they fail validation, the result is a `400`.
 
+### A view several tools open
+
+When several tools name the same view, call `useToolResult` once for each. Each returns the result only when its own tool opened the page, and `undefined` otherwise:
+
+```tsx title="src/views/task-card.tsx"
+const shown = useToolResult(client.tasks.getTask);
+const created = useToolResult(client.tasks.createTask);
+
+if (created?.status === 201) {
+    return <TaskCard task={created.body} />;
+}
+
+if (shown?.status === 200) {
+    return <TaskCard task={shown.body} />;
+}
+```
+
 ### Fullscreen and the host's theme
 
 `host` is what the host says about where the page is shown, like its theme, display mode and safe area. The page renders again when the host changes it. Name the display modes the page supports, and it can ask for one with `app.requestDisplayMode`:
@@ -464,6 +481,8 @@ Every tool returns a JSON text block with the HTTP status and parsed response bo
 The same body is attached as `structuredContent`, matching the output schema the tool advertised, so a client can read the response as data rather than parsing the text.
 
 Responses with status >= 400 set `isError: true` on the MCP result so the AI knows the call failed.
+
+Each result also names its route in `_meta`, as `"io.kizunajs/tool": "users.getUser"`. A view's page reads it to know which tool opened it, and the host keeps it out of the model's context.
 
 A route that declares `headers` reads them from the MCP request, the same headers that carry the credential.
 
