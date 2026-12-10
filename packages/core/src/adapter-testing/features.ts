@@ -143,6 +143,9 @@ export const ADAPTER_FEATURES = {
     'guards.multiIdentity': {
         summary: 'A route requiring two identities merges both contexts, and denies until both are present.',
     },
+    'guards.identityParams': {
+        summary: 'A guard gets the path params its identity declares, parsed, and a value the schema rejects is 400.',
+    },
     'guards.authFailureModes': {
         summary: 'An unresolved credential is 401 with a challenge; a resolved one missing a permission is 403 without.',
     },

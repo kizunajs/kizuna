@@ -1,4 +1,6 @@
+import type { z } from 'zod';
 import type { RolesOf } from './identity.js';
+import type { PathParamName } from './path-params.js';
 import type { CatalogOf, RoleNamesOf } from './permissions.js';
 import type { RouteDefinition, Routes } from './types.js';
 
@@ -55,6 +57,46 @@ type RequiresMismatch<Value, Identities> = Value extends { requires: infer Decla
     : never;
 
 /**
+ * The path params the named identities' guards read.
+ */
+type GuardParamNamesOf<Identities, Name extends string> = Name extends keyof Identities
+    ? Identities[Name] extends { params: infer Schema extends z.ZodType }
+        ? keyof z.output<Schema> & string
+        : never
+    : never;
+
+/**
+ * The path params the route's identities read that its path does not carry.
+ */
+type ParamsMismatch<Route, Identities> = Route extends { auth: infer Value; path: infer Path extends string }
+    ? Exclude<GuardParamNamesOf<Identities, NamesIn<Value>>, PathParamName<Path>>
+    : never;
+
+/**
+ * The route's path, with why it is refused attached, so the editor shows the
+ * message on the path itself.
+ */
+type RefusedPath<Route, Identities> = Route extends { path: infer Path extends string }
+    ? Path & {
+          kizuna: `auth names an identity whose guard reads the path param "${ParamsMismatch<Route, Identities>}", which this path does not carry`;
+      }
+    : never;
+
+/**
+ * What one route must also satisfy: `unknown` when it is sound, or the
+ * offending property resolved to a message.
+ */
+type RouteMismatchShape<Route, Identities> = [AuthMismatch<Route, Identities>] extends [never]
+    ? [ParamsMismatch<Route, Identities>] extends [never]
+        ? unknown
+        : {
+              path: RefusedPath<Route, Identities>;
+          }
+    : {
+          auth: AuthMismatch<Route, Identities>;
+      };
+
+/**
  * What is wrong with one route's `auth`, as a message, or `never` when it is
  * sound.
  */
@@ -67,7 +109,7 @@ type AuthMismatch<Route, Identities> = Route extends { auth: infer Value }
     : 'kizuna: this route needs an `auth`. Name the identity it requires, or `false` for a public route';
 
 type TreeAuthMismatch<Node, Identities> = Node extends RouteDefinition
-    ? AuthMismatch<Node, Identities>
+    ? AuthMismatch<Node, Identities> | ParamsMismatch<Node, Identities>
     : Node extends object
       ? string extends keyof Node
           ? never
@@ -76,19 +118,16 @@ type TreeAuthMismatch<Node, Identities> = Node extends RouteDefinition
 
 type AuthMismatchShape<Node, Identities> = {
     [Key in keyof Node]: Node[Key] extends RouteDefinition
-        ? [AuthMismatch<Node[Key], Identities>] extends [never]
-            ? unknown
-            : {
-                  auth: AuthMismatch<Node[Key], Identities>;
-              }
+        ? RouteMismatchShape<Node[Key], Identities>
         : Node[Key] extends Routes
           ? AuthMismatchShape<Node[Key], Identities>
           : unknown;
 };
 
 /**
- * Reports routes whose `auth` is missing, or names a role or permission its
- * identities do not declare. Intersect it with the inferred route tree
+ * Reports routes whose `auth` is missing, names a role or permission its
+ * identities do not declare, or names an identity whose guard reads a path param
+ * the route's path does not carry. Intersect it with the inferred route tree
  * (`defs: T & AuthCheck<T, Identities>`): a sound tree gives `unknown`, leaving
  * `T` untouched, and anything else resolves the offending `auth` to a message.
  *
@@ -105,8 +144,4 @@ export type AuthCheck<Tree, Identities> = [Identities] extends [Record<string, n
  */
 export type RouteAuthCheck<Route, Identities> = [Identities] extends [Record<string, never>]
     ? unknown
-    : [AuthMismatch<Route, Identities>] extends [never]
-      ? unknown
-      : {
-            auth: AuthMismatch<Route, Identities>;
-        };
+    : RouteMismatchShape<Route, Identities>;

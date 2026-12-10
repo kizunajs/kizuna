@@ -522,6 +522,25 @@ const inviteContract = defineConfig({
 
 type InviteHandlers = HandlersFromRoutes<typeof inviteContract.routes, {}, NonNullable<typeof inviteContract.securitySchemes>>;
 
+test('a bearer identity hands its guard the params it declares, parsed', () => {
+    const workspaceMember = k.identity.bearer({
+        params: z.object({
+            workspaceId: z.string(),
+            page: z.number(),
+        }),
+    });
+    type GuardArgs = Parameters<Parameters<typeof workspaceMember.guard>[0]>[0];
+    expectTypeOf<GuardArgs['params']>().toEqualTypeOf<{
+        workspaceId: string;
+        page: number;
+    }>();
+});
+
+test('an identity without params hands its guard every path param as text', () => {
+    type GuardArgs = Parameters<Parameters<typeof user.guard>[0]>[0];
+    expectTypeOf<GuardArgs['params']>().toEqualTypeOf<Record<string, string>>();
+});
+
 test('a custom identity carries no credential key to its guard', () => {
     expectTypeOf<CredentialOf<typeof inviteToken>>().toEqualTypeOf<{}>();
 });

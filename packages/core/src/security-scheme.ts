@@ -89,6 +89,11 @@ export interface SecurityScheme<ContextSchema extends z.ZodType | undefined = z.
      */
     readonly roles?: Roles;
     /**
+     * The path params this identity's guard reads, parsed with this schema
+     * before the guard runs.
+     */
+    readonly params?: z.ZodType;
+    /**
      * Issuer identifier of the authorization server that mints this scheme's
      * tokens (RFC 8414). Consumers that advertise the authorization server,
      * such as RFC 9728 metadata, read it via `authorizationServerIssuer`,

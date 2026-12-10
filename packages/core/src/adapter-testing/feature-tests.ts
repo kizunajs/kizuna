@@ -11,6 +11,7 @@ import {
     failingStreamFirstChunk,
     issueInput,
     methodInput,
+    ownedWorkspaceId,
     ownerToken,
     responseShapeInput,
     securedInput,
@@ -1115,6 +1116,28 @@ export const testAdapterFeatures = <Api>(adapter: AdapterUnderTest<Api>): void =
                     userId: '1',
                     workspaceUserId: '1',
                 });
+            });
+        },
+
+        'guards.identityParams': async () => {
+            await usingSecured(async (secured) => {
+                const exportFrom = (workspaceId: string) =>
+                    secured.request({
+                        method: 'GET',
+                        path: `/workspaces/${workspaceId}/export`,
+                        headers: {
+                            'x-workspace-token': ownerToken,
+                        },
+                    });
+
+                const owned = await exportFrom(ownedWorkspaceId);
+                expect(owned.status).toBe(200);
+                expect(owned.body).toEqual({
+                    workspaceId: ownedWorkspaceId,
+                });
+
+                expect((await exportFrom('ws_other')).status).toBe(403);
+                expect((await exportFrom('acme')).status).toBe(400);
             });
         },
 

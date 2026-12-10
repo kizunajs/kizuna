@@ -701,7 +701,7 @@ describe('guard params and several roles', () => {
 
     it('passes the matched route params to the guard', async () => {
         const { adapter, results } = makeAdapter();
-        let received: Record<string, string> | undefined;
+        let received: Record<string, unknown> | undefined;
         await adapter.handle({
             routes: withParams.routes,
             router: {
@@ -838,6 +838,198 @@ describe('guard params and several roles', () => {
         });
         expect(results[0]?.kind).toBe('guard-denied');
         expect((results[0] as { status: number }).status).toBe(403);
+    });
+});
+
+describe('identity params', () => {
+    const workspaceMember = k.identity.bearer({
+        params: z.object({
+            workspaceId: z.string().startsWith('ws_'),
+        }),
+        context: z.object({
+            workspaceUserId: z.string(),
+        }),
+        roles,
+    });
+
+    const numbered = k.identity.bearer({
+        params: z.object({
+            workspaceId: z.number(),
+        }),
+    });
+
+    const paramsK = new Kizuna<{
+        auth: {
+            identities: {
+                workspaceMember: typeof workspaceMember;
+                numbered: typeof numbered;
+            };
+        };
+    }>();
+
+    const paramsContract = defineConfig({
+        auth: {
+            identities: {
+                workspaceMember,
+                numbered,
+            },
+        },
+        routes: [
+            paramsK.routes({
+                workspaces: {
+                    getUser: paramsK.route({
+                        method: 'GET',
+                        path: '/workspaces/:workspaceId/users/:id',
+                        auth: 'workspaceMember',
+                        responses: {
+                            200: z.object({
+                                ok: z.boolean(),
+                            }),
+                        },
+                    }),
+                    exportWorkspace: paramsK.route({
+                        method: 'GET',
+                        path: '/workspaces/:workspaceId/export',
+                        auth: {
+                            identity: 'workspaceMember',
+                            requires: {
+                                workspace: ['delete'],
+                            },
+                        },
+                        responses: {
+                            200: z.object({
+                                ok: z.boolean(),
+                            }),
+                        },
+                    }),
+                    getNumbered: paramsK.route({
+                        method: 'GET',
+                        path: '/numbered/:workspaceId',
+                        auth: 'numbered',
+                        responses: {
+                            200: z.object({
+                                ok: z.boolean(),
+                            }),
+                        },
+                    }),
+                },
+            }),
+        ],
+    }).api;
+
+    const router = {
+        workspaces: {
+            getUser: okHandler,
+            exportWorkspace: okHandler,
+            getNumbered: okHandler,
+        },
+    };
+
+    it('hands the guard the params its identity declares, parsed', async () => {
+        const { adapter, results } = makeAdapter();
+        let received: Record<string, unknown> | undefined;
+        await adapter.handle({
+            routes: paramsContract.routes,
+            router,
+            request: makeRequest('/workspaces/ws_1/users/42', {
+                authorization: 'Bearer tok',
+            }),
+            responseContext: {},
+            guards: {
+                workspaceMember: ({ params }) => {
+                    received = params;
+                    return {
+                        workspaceUserId: 'wu_1',
+                        role: 'owner',
+                    };
+                },
+            } as GuardMap<Record<string, never>>,
+            schemes: paramsContract.securitySchemes,
+        });
+        expect(results[0]?.kind).toBe('success');
+        expect(received).toEqual({
+            workspaceId: 'ws_1',
+        });
+    });
+
+    it('coerces a param the way a route coerces its own', async () => {
+        const { adapter, results } = makeAdapter();
+        let received: Record<string, unknown> | undefined;
+        await adapter.handle({
+            routes: paramsContract.routes,
+            router,
+            request: makeRequest('/numbered/7', {
+                authorization: 'Bearer tok',
+            }),
+            responseContext: {},
+            guards: {
+                numbered: ({ params }) => {
+                    received = params;
+                },
+            } as GuardMap<Record<string, never>>,
+            schemes: paramsContract.securitySchemes,
+        });
+        expect(results[0]?.kind).toBe('success');
+        expect(received).toEqual({
+            workspaceId: 7,
+        });
+    });
+
+    it('answers 400 before the guard runs when the schema rejects a param', async () => {
+        const { adapter, results } = makeAdapter();
+        let guardRan = false;
+        await adapter.handle({
+            routes: paramsContract.routes,
+            router,
+            request: makeRequest('/workspaces/acme/users/42', {
+                authorization: 'Bearer tok',
+            }),
+            responseContext: {},
+            guards: {
+                workspaceMember: () => {
+                    guardRan = true;
+                    return {
+                        workspaceUserId: 'wu_1',
+                        role: 'owner',
+                    };
+                },
+            } as GuardMap<Record<string, never>>,
+            schemes: paramsContract.securitySchemes,
+        });
+        expect(guardRan).toBe(false);
+        expect(results[0]).toMatchObject({
+            kind: 'validation-failed',
+            stage: 'params',
+        });
+    });
+
+    it('checks requires against the role the caller holds in the workspace the path names', async () => {
+        const guards = {
+            workspaceMember: ({ params }: { params: Record<string, unknown> }) => ({
+                workspaceUserId: 'wu_1',
+                role: params.workspaceId === 'ws_owned' ? 'owner' : 'admin',
+            }),
+        } as GuardMap<Record<string, never>>;
+        const exportFrom = async (workspaceId: string) => {
+            const { adapter, results } = makeAdapter();
+            await adapter.handle({
+                routes: paramsContract.routes,
+                router,
+                request: makeRequest(`/workspaces/${workspaceId}/export`, {
+                    authorization: 'Bearer tok',
+                }),
+                responseContext: {},
+                guards,
+                schemes: paramsContract.securitySchemes,
+            });
+            return results[0];
+        };
+
+        expect((await exportFrom('ws_owned'))?.kind).toBe('success');
+        expect(await exportFrom('ws_other')).toMatchObject({
+            kind: 'guard-denied',
+            status: 403,
+        });
     });
 });
 

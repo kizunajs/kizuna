@@ -14,6 +14,7 @@ import type { AssembledRoutes } from './group-routes.js';
 import { assembleRoutes, assertNoContentResponses } from './routes.js';
 import { problemDetails, type GuardBody, type GuardOutput, type GuardSchemaCheck } from './problem-details.js';
 import { readObjectShape } from './zod-internals.js';
+import { parsePath } from './path-params.js';
 import { streamToolsOf } from './tool-events.js';
 import type { Routes, RouteDefinition, RouteAuth, SecurityRequirement, RequiredPermissions } from './types.js';
 import type { SecurityScheme } from './security-scheme.js';
@@ -72,6 +73,26 @@ const requirementFor = (
     return requirement;
 };
 
+const assertCarriesIdentityParams = (
+    route: RouteDefinition,
+    names: readonly string[],
+    identities: Record<string, SecurityScheme> | undefined,
+    routeKey: string
+): void => {
+    const carried = parsePath(route.path).paramNames;
+    for (const name of names) {
+        const schema = identities?.[name]?.params;
+        const read = schema ? Object.keys(readObjectShape(schema) ?? {}) : [];
+        for (const param of read) {
+            if (!carried.includes(param)) {
+                throw new Error(
+                    `Route '${routeKey}' names the identity '${name}', whose guard reads the path param '${param}'. Its path ${route.path} has no ':${param}'.`
+                );
+            }
+        }
+    }
+};
+
 /**
  * Apply a route's {@link RouteAuth} to it, setting its `security` and, when
  * narrowed, its `roles` and `requires`.
@@ -89,11 +110,13 @@ const resolveRouteAuth = (
         return;
     }
     if (typeof value === 'string') {
+        assertCarriesIdentityParams(route, [value], identities, routePath);
         route.security = [value];
         return;
     }
     if (Array.isArray(value)) {
         if (value.length === 0) throw new Error(`Route '${routePath}' names no identity under \`auth\`.`);
+        assertCarriesIdentityParams(route, value as readonly string[], identities, routePath);
         route.security = [requirementFor(value as readonly string[], undefined, identities) as SecurityRequirement];
         return;
     }
@@ -102,6 +125,7 @@ const resolveRouteAuth = (
     if (names.length === 0) {
         throw new Error(`Route '${routePath}' names no identity under \`auth\`.`);
     }
+    assertCarriesIdentityParams(route, names, identities, routePath);
     route.security = [requirementFor(names, undefined, identities) as SecurityRequirement];
 
     const accepted = rule.roles === undefined ? [] : typeof rule.roles === 'string' ? [rule.roles] : [...rule.roles];

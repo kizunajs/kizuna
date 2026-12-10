@@ -8,7 +8,7 @@ import {
     type InputRequiredResult,
     type StandardSchemaWithJSON,
 } from '@modelcontextprotocol/server';
-import { flattenRoutes, formatValidationError, validateRequest } from 'kizunajs/adapter';
+import { flattenRoutes, formatValidationError, parseGuardParams, validateRequest, type ValidationFailure } from 'kizunajs/adapter';
 import {
     ResponseError,
     type AdapterRequest,
@@ -417,6 +417,20 @@ const toolEnvelope = (status: number, body: unknown): ToolCallResult => {
     };
 };
 
+const validationErrorOf = (failure: ValidationFailure): ToolCallResult => {
+    const formatted = formatValidationError(failure);
+    return toolEnvelope(
+        400,
+        problemDetails(400, formatted.detail, {
+            errors: formatted.issues.map((issue) => ({
+                code: issue.code ?? 'custom',
+                path: issue.path,
+                message: issue.message,
+            })),
+        })
+    );
+};
+
 // A tool result is `{ status, body }`, not an HTTP response, so no envelope.
 const toolError = (status: number, body: GuardDenialBody): ToolCallResult => ({
     content: [
@@ -503,11 +517,18 @@ const runGuards = async (
             };
         }
         const schemeDefinition = schemes?.[scheme];
+        const guardParams = parseGuardParams(schemeDefinition?.params, params);
+        if (!guardParams.ok) {
+            return {
+                ok: false,
+                result: validationErrorOf(guardParams.error),
+            };
+        }
         const credential = schemeDefinition ? extractCredential(schemeDefinition, credentialRequest) : {};
         const guardResult = await callGuard(guard, schemeDefinition, {
             ...(handlerContext ?? {}),
             ...credential,
-            params,
+            params: guardParams.params,
             ...(Object.keys(requestContext).length > 0 ? { requestContext } : {}),
         });
         if (isGuardDenial(guardResult)) {
@@ -565,17 +586,7 @@ const executeToolCall = async (
     });
 
     if (!validation.ok) {
-        const formatted = formatValidationError(validation.error);
-        return toolEnvelope(
-            400,
-            problemDetails(400, formatted.detail, {
-                errors: formatted.issues.map((issue) => ({
-                    code: issue.code ?? 'custom',
-                    path: issue.path,
-                    message: issue.message,
-                })),
-            })
-        );
+        return validationErrorOf(validation.error);
     }
 
     const handler = resolveHandler(router, routeKey);
