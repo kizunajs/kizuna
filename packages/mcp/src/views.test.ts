@@ -112,6 +112,40 @@ describe('MCP views', () => {
         expect(meta['health']).toBeUndefined();
     });
 
+    it('names the tool that answered in the result, for the page', async () => {
+        const client = await connect(
+            assembleApi(
+                defineConfig({
+                    routes: [routes],
+                }).api,
+                {
+                    router: {
+                        getUser: async () => ({
+                            status: 200,
+                            body: {
+                                id: 'user_1',
+                                name: 'Ada',
+                            },
+                        }),
+                    },
+                }
+            )
+        );
+
+        const result = await client.callTool({
+            name: 'get_user',
+            arguments: {
+                params: {
+                    id: 'user_1',
+                },
+            },
+        });
+
+        expect(result._meta).toEqual({
+            'io.kizunajs/tool': 'getUser',
+        });
+    });
+
     it('serves each view once, as an MCP Apps resource', async () => {
         const client = await connect();
         const { resources } = await client.listResources();

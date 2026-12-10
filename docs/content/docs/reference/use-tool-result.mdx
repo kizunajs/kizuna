@@ -21,7 +21,7 @@ useToolResult(method): Result | undefined
 
 ## Returns
 
-The route's `{ status, body }`, as the method you pass answers it, with empty `headers`. `undefined` until the host sends the result.
+The route's `{ status, body }`, as the method you pass answers it, with empty `headers`. `undefined` until the host sends the result, and when another tool opened the page.
 
 ## Example
 
@@ -46,5 +46,6 @@ export default function TaskCard() {
 ## See also
 
 - [Writing the page in React](/docs/mcp#writing-the-page-in-react)
+- [A view several tools open](/docs/mcp#a-view-several-tools-open)
 - [`useView`](/docs/reference/use-view)
 - [`useToolInput`](/docs/reference/use-tool-input)

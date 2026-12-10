@@ -33,6 +33,7 @@ import type { ApiDefinition, Routes, RouteDefinition, SecurityScheme, ToolView }
 import { isIdempotentMethod, isSafeMethod } from './method.js';
 import { deriveToolNames } from 'kizunajs/generator';
 import { buildToolOutputSchema } from './schema.js';
+import { TOOL_KEY_META } from './view-state.js';
 import {
     buildToolInputSchema,
     describeTool,
@@ -382,7 +383,12 @@ const resolveHandler = (router: Record<string, unknown>, routeKey: string): unkn
     return current;
 };
 
-type ToolCallResult = { content: Array<{ type: 'text'; text: string }>; structuredContent?: Record<string, unknown>; isError?: boolean };
+type ToolCallResult = {
+    content: Array<{ type: 'text'; text: string }>;
+    structuredContent?: Record<string, unknown>;
+    isError?: boolean;
+    _meta?: Record<string, unknown>;
+};
 
 /**
  * The `{ status, body }` envelope every tool returns. A success also rides
@@ -742,7 +748,7 @@ export const createMcpServer = (api: ApiWithRouter, options?: McpServerOptions):
             async (args: Record<string, unknown>, context: McpToolContext) => {
                 const refusal = approval(definition.route, context);
                 if (refusal !== undefined) return refusal;
-                return executeToolCall(
+                const result = await executeToolCall(
                     definition.route,
                     definition.routeKey,
                     args ?? {},
@@ -755,6 +761,12 @@ export const createMcpServer = (api: ApiWithRouter, options?: McpServerOptions):
                     options?.transportAuth,
                     guardSchema
                 );
+                return {
+                    ...result,
+                    _meta: {
+                        [TOOL_KEY_META]: definition.routeKey,
+                    },
+                };
             }
         );
     }
