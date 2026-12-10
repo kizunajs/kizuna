@@ -61,6 +61,7 @@ const envelopeOf = (result: CallToolResult): Envelope | undefined => {
  */
 export class ViewState {
     input: Record<string, unknown> | undefined;
+    inputTool: string | undefined;
     result: Envelope | undefined;
     private readonly listeners = new Set<() => void>();
     private connect: (app: App) => void = () => {};
@@ -73,7 +74,11 @@ export class ViewState {
         return () => this.listeners.delete(listener);
     };
 
-    readonly readInput = (): Record<string, unknown> | undefined => this.input;
+    /**
+     * The input, when it is for the tool at `key` or the host named no tool.
+     */
+    readonly readInputOf = (key: string): Record<string, unknown> | undefined =>
+        this.inputTool === undefined || this.inputTool === toToolName(key) ? this.input : undefined;
 
     /**
      * The result, when the tool at `key` answered it or the server named no
@@ -82,8 +87,9 @@ export class ViewState {
     readonly readResultOf = (key: string): Envelope | undefined =>
         this.result?.tool === undefined || this.result.tool === key ? this.result : undefined;
 
-    receiveInput(input: Record<string, unknown>): void {
+    receiveInput(input: Record<string, unknown>, tool?: string): void {
         this.input = input;
+        this.inputTool = tool;
         this.tellListeners();
     }
 
