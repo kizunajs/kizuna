@@ -1,6 +1,6 @@
 {
   "name": "@kizunajs/jwt",
-  "version": "2.0.0-beta.54",
+  "version": "2.0.0-beta.55",
   "description": "Verify JWTs from any sign-in provider in a Kizuna.js guard",
   "keywords": [
     "kizunajs",
