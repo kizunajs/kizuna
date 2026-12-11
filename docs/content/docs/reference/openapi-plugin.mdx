@@ -28,7 +28,7 @@ openApiPlugin(props: OpenApiPluginProps): PluginDeclaration
 | Option          | Default            | Description                                              |
 | --------------- | ------------------ | -------------------------------------------------------- |
 | `slug`          | `'openApi'`        | What handlers reach this plugin under                    |
-| `output`        | none               | Where `kizuna generate` writes the document              |
+| `outputFile`    | none               | Where `kizuna generate` writes the document              |
 | `includeHidden` | `false`            | Document [hidden](/docs/routes#hidden-routes) routes too |
 | `docsPath`      | off                | The reference UI. Give it a path to serve it             |
 | `jsonPath`      | off                | The document. A path ending in `.json`                   |
@@ -84,7 +84,7 @@ openApiPlugin({
     },
     documents: [
         {
-            output: './openapi.yaml',
+            outputFile: './openapi.yaml',
             docsPath: '/docs',
         },
         {
@@ -92,7 +92,7 @@ openApiPlugin({
                 title: 'My API, internal',
                 version: '1.0.0',
             },
-            output: './openapi.internal.yaml',
+            outputFile: './openapi.internal.yaml',
             docsPath: '/internal/docs',
             includeHidden: true,
         },

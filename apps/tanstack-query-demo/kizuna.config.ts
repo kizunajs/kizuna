@@ -31,7 +31,7 @@ export default defineConfig({
     jobs,
     clients: [
         fetchClient({
-            output: './src/api-client.generated.ts',
+            outputFile: './src/api-client.generated.ts',
         }),
     ],
 });

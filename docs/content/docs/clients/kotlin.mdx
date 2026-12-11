@@ -46,7 +46,7 @@ export default defineConfig({
     routes,
     clients: [
         kotlinClient({
-            output: './android/app/src/main/kotlin/com/example/APIClient.kt',
+            outputFile: './android/app/src/main/kotlin/com/example/APIClient.kt',
             namespace: 'API',
             package: 'com.example',
         }),
@@ -60,7 +60,7 @@ kizuna generate
 
 | Option                | Description                                                                                            |
 | --------------------- | ------------------------------------------------------------------------------------------------------ |
-| `output`              | Where the generated `.kt` file goes                                                                    |
+| `outputFile`          | Where the generated `.kt` file goes                                                                    |
 | `namespace`           | Object wrapping all generated types, `API` by default                                                  |
 | `package`             | Package declaration for the generated file, such as `com.example.api`                                  |
 | `camelCaseProperties` | Convert wire field names to camelCase properties, mapped back via `@SerialName`                        |

@@ -5,12 +5,12 @@ import { parseArgs } from 'node:util';
 import { loadConfig } from '@kizunajs/cli';
 import { generateKotlinClient } from './generator.js';
 
-const usage = `Usage: kizuna-kotlin generate --config <path> --out <path> --namespace-name <name>
+const usage = `Usage: kizuna-kotlin generate --config <path> --output-file <path> --namespace-name <name>
 
 Required:
   --config <path>          Path to a kizuna.config.ts. Suffix with an export to read
                            something other than the default: src/apis.ts:workspace.
-  --out <path>             File path to write the generated .kt file.
+  --output-file <path>     File path to write the generated .kt file.
   --namespace-name <name>  Public object wrapping all generated types (e.g. MyAPI).
 
 Optional:
@@ -40,7 +40,7 @@ const main = async (): Promise<void> => {
             config: {
                 type: 'string',
             },
-            out: {
+            'output-file': {
                 type: 'string',
             },
             'namespace-name': {
@@ -63,7 +63,7 @@ const main = async (): Promise<void> => {
     });
 
     const configArg = values.config ?? die('Missing --config\n\n' + usage);
-    const outArg = values.out ?? die('Missing --out\n\n' + usage);
+    const outArg = values['output-file'] ?? die('Missing --output-file\n\n' + usage);
     const namespaceName = values['namespace-name'] ?? die('Missing --namespace-name\n\n' + usage);
 
     const [pathPart, apiName = values.export] = configArg.split(':');

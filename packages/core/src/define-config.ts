@@ -283,7 +283,7 @@ export type KizunaConfigInput<
      * @example
      * clients: [
      *     swiftClient({
-     *         output: './Sources/APIClient/APIClient.swift',
+     *         outputFile: './Sources/APIClient/APIClient.swift',
      *     }),
      * ],
      */

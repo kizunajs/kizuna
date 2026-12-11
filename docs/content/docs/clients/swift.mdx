@@ -23,7 +23,7 @@ export default defineConfig({
     routes,
     clients: [
         swiftClient({
-            output: './ios/MyApp/Generated/APIClient.swift',
+            outputFile: './ios/MyApp/Generated/APIClient.swift',
             namespace: 'API',
         }),
     ],
@@ -36,7 +36,7 @@ kizuna generate
 
 | Option                | Description                                                                                                  |
 | --------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `output`              | Where the generated `.swift` file goes                                                                       |
+| `outputFile`          | Where the generated `.swift` file goes                                                                       |
 | `namespace`           | Public enum wrapping all generated types, `API` by default                                                   |
 | `camelCaseProperties` | Convert wire field names to camelCase properties with CodingKeys                                             |
 | `unknownEnumCase`     | Give every enum and discriminated union an `unknown(String)` case, so new server values don't break decoding |

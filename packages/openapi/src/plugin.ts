@@ -17,9 +17,9 @@ const OpenApiPluginOptionsSchema = GenerateOpenApiOptionsSchema.extend({
      * anything else YAML.
      *
      * @example
-     * output: './openapi.yaml',
+     * outputFile: './openapi.yaml',
      */
-    output: z.string().optional(),
+    outputFile: z.string().optional(),
 
     /**
      * Where the reference UI is served.
@@ -101,17 +101,17 @@ export const openApiPlugin = definePlugin({
     slug: OPENAPI_PLUGIN_SLUG,
     options: OpenApiPluginOptionsSchema,
     setup: ({ options, api }) => {
-        const { output, ...document } = options;
+        const { outputFile, ...document } = options;
 
         return {
             routes: openApiRoutes(options, api),
             generators:
-                output === undefined
+                outputFile === undefined
                     ? []
                     : [
                           openApiDocumentGenerator({
-                              output,
-                              json: output.endsWith('.json'),
+                              outputFile,
+                              json: outputFile.endsWith('.json'),
                               document,
                           }),
                       ],
@@ -120,7 +120,7 @@ export const openApiPlugin = definePlugin({
 });
 
 /**
- * Writes one document, in the format its `output` names.
+ * Writes one document, in the format its `outputFile` names.
  */
 const openApiDocumentGenerator = defineGenerator({
     options: z.object({

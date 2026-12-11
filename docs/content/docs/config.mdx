@@ -24,7 +24,7 @@ export default defineConfig({
     },
     clients: [
         swiftClient({
-            output: './ios/MyApp/Generated/APIClient.swift',
+            outputFile: './ios/MyApp/Generated/APIClient.swift',
             namespace: 'API',
         }),
     ],
@@ -121,25 +121,25 @@ Each client comes from the package that generates it, so its options are typed t
 ```ts title="kizuna.config.ts"
 clients: [
     fetchClient({
-        output: './web/src/api.generated.ts',
+        outputFile: './web/src/api.generated.ts',
     }),
     swiftClient({
-        output: '../ios/MyApp/Generated/APIClient.swift',
+        outputFile: '../ios/MyApp/Generated/APIClient.swift',
     }),
 ],
 ```
 
 Every route reaches every client. A route no app calls, like a health check or a webhook, is [hidden](/docs/routes#hidden-routes) and stays out of them.
 
-Files that aren't clients, like the OpenAPI document, come from plugins. [`openApiPlugin`](/docs/openapi) writes `openapi.yaml` when you give it an `output`.
+Files that aren't clients, like the OpenAPI document, come from plugins. [`openApiPlugin`](/docs/openapi) writes `openapi.yaml` when you give it an `outputFile`.
 
-The generated client holds the route shapes and the schemas, and is what a browser imports. An `output` is resolved against the config's own directory, so in a repository holding both, `../ios/MyApp/Generated/APIClient.swift` writes into the app beside it.
+The generated client holds the route shapes and the schemas, and is what a browser imports. An `outputFile` is resolved against the config's own directory, so in a repository holding both, `../ios/MyApp/Generated/APIClient.swift` writes into the app beside it.
 
 ## Client options
 
 | Option                | Applies to           | Description                                                                                       |
 | --------------------- | -------------------- | ------------------------------------------------------------------------------------------------- |
-| `output`              | all                  | Path the generated file is written to                                                             |
+| `outputFile`          | all                  | Path the generated file is written to                                                             |
 | `namespace`           | Fetch, Swift, Kotlin | Name of the generated namespace, `API` by default                                                 |
 | `package`             | Kotlin               | Package the generated file declares                                                               |
 | `camelCaseProperties` | Swift, Kotlin        | Convert wire field names to camelCase, mapping the wire name back                                 |
@@ -152,11 +152,11 @@ Add two entries.
 ```ts title="kizuna.config.ts"
 clients: [
     swiftClient({
-        output: './ios/MyApp/Generated/APIClient.swift',
+        outputFile: './ios/MyApp/Generated/APIClient.swift',
         namespace: 'API',
     }),
     swiftClient({
-        output: './ios/MyApp/Generated/OpenEnumAPIClient.swift',
+        outputFile: './ios/MyApp/Generated/OpenEnumAPIClient.swift',
         namespace: 'OpenEnumAPI',
         unknownEnumCase: true,
     }),
@@ -212,7 +212,7 @@ export default defineConfig({
     },
     clients: [
         fetchClient({
-            output: './src/admin/api-client.generated.ts',
+            outputFile: './src/admin/api-client.generated.ts',
         }),
     ],
 });

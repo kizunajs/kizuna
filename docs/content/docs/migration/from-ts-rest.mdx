@@ -155,7 +155,7 @@ Where ts-rest hands the contract to the client at runtime, Kizuna writes the cli
 ```ts title="kizuna.config.ts"
 clients: [
     fetchClient({
-        output: './src/lib/api-client.generated.ts',
+        outputFile: './src/lib/api-client.generated.ts',
     }),
 ],
 ```

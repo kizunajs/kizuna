@@ -5,12 +5,12 @@ import { parseArgs } from 'node:util';
 import { loadConfig } from '@kizunajs/cli';
 import { generateSwiftClient } from './generator.js';
 
-const usage = `Usage: kizuna-swift generate --config <path> --output <path> --namespace-name <name>
+const usage = `Usage: kizuna-swift generate --config <path> --output-file <path> --namespace-name <name>
 
 Required:
   --config <path>          Path to a kizuna.config.ts. Suffix with an export to read
                            something other than the default: src/apis.ts:workspace.
-  --output <path>          File path to write the generated .swift file.
+  --output-file <path>     File path to write the generated .swift file.
   --namespace-name <name>  Public enum wrapping all generated types (e.g. MyAPI).
 
 Optional:
@@ -39,7 +39,7 @@ const main = async (): Promise<void> => {
             config: {
                 type: 'string',
             },
-            output: {
+            'output-file': {
                 type: 'string',
             },
             'namespace-name': {
@@ -59,7 +59,7 @@ const main = async (): Promise<void> => {
     });
 
     const configArg = values.config ?? die('Missing --config\n\n' + usage);
-    const outArg = values.output ?? die('Missing --output\n\n' + usage);
+    const outArg = values['output-file'] ?? die('Missing --output-file\n\n' + usage);
     const namespaceName = values['namespace-name'] ?? die('Missing --namespace-name\n\n' + usage);
 
     const [pathPart, apiName = values.export] = configArg.split(':');
