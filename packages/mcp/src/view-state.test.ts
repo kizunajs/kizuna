@@ -200,6 +200,41 @@ describe('the result a host sends a view', () => {
         expect(view.readResultOf('tasks.getTask')?.status).toBe(200);
         expect(view.readResultOf('tasks.updateTask')).toBeUndefined();
     });
+
+    it('keeps the result whichever tool answered it, with its route key', () => {
+        const view = new ViewState();
+
+        view.receiveResult({
+            ...success,
+            _meta: {
+                [TOOL_KEY_META]: 'tasks.getTask',
+            },
+        });
+
+        expect(view.result).toEqual({
+            tool: 'tasks.getTask',
+            status: 200,
+            body: {
+                done: true,
+            },
+            headers: {},
+        });
+    });
+
+    it('keeps a result that names no tool', () => {
+        const view = new ViewState();
+
+        view.receiveResult(success);
+
+        expect(view.result).toEqual({
+            status: 200,
+            body: {
+                done: true,
+            },
+            headers: {},
+        });
+        expect(view.result?.tool).toBeUndefined();
+    });
 });
 
 describe('the input a host sends a view', () => {

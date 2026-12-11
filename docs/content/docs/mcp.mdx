@@ -334,7 +334,23 @@ The arguments arrive before the tool runs, so the server has not checked them ye
 
 ### A view several tools open
 
-When several tools name the same view, call `useToolResult` once for each. Each returns the result only when its own tool opened the page, and `undefined` otherwise:
+When several tools name the same view and the page shows each result the same way, read `result` from `useView`. It holds the result of whichever tool opened the page:
+
+```tsx title="src/views/task-card.tsx"
+const { result } = useView<ToolClient>({
+    name: 'Task',
+});
+
+if (result?.status === 200 || result?.status === 201) {
+    return <TaskCard task={result.body} />;
+}
+```
+
+`result.tool` is the route key of the tool that opened the page, like `'tasks.createTask'`, and checking it narrows the status and body to that route.
+
+`ToolClient` lists the tools a page may call, so a tool with `visibility: ['model']` has no type in `result`. Add `'app'` to its `visibility` to type its result.
+
+When the page handles each tool differently, call `useToolResult` once for each. Each returns the result only when its own tool opened the page, and `undefined` otherwise:
 
 ```tsx title="src/views/task-card.tsx"
 const shown = useToolResult(client.tasks.getTask);
