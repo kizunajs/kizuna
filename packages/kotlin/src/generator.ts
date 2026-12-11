@@ -1548,13 +1548,22 @@ const emitBodyEncoding = (writer: KotlinWriter, method: RouteMethod, context: Em
         for (const field of body.multipartFields) {
             const flattenedField = body.flattened.find((flatField) => flatField.name === field.name);
             const isFile = field.isFile || flattenedField?.isFile === true;
+            const appendFile = (accessor: string): void => {
+                writer.line(
+                    `multipartBuilder.addFormDataPart(${stringLiteral(field.wireName)}, ${accessor}.filename, ${accessor}.data.toRequestBody(${accessor}.mimeType.toMediaType()))`
+                );
+            };
             const append = (accessor: string): void => {
-                if (isFile) {
-                    writer.line(
-                        `multipartBuilder.addFormDataPart(${stringLiteral(field.wireName)}, ${accessor}.filename, ${accessor}.data.toRequestBody(${accessor}.mimeType.toMediaType()))`
-                    );
+                if (!isFile) {
+                    writer.block(`for (text in Kizuna.stringifyQueryValue(${accessor}))`, () => {
+                        writer.line(`multipartBuilder.addFormDataPart(${stringLiteral(field.wireName)}, text)`);
+                    });
+                } else if (flattenedField !== undefined && fieldTarget(flattenedField.type).list) {
+                    writer.block(`for (file in ${accessor})`, () => {
+                        appendFile('file');
+                    });
                 } else {
-                    writer.line(`multipartBuilder.addFormDataPart(${stringLiteral(field.wireName)}, ${accessor}.toString())`);
+                    appendFile(accessor);
                 }
             };
             if (flattenedField?.optional === true) {

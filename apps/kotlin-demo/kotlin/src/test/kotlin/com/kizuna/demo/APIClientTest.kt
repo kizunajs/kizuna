@@ -588,4 +588,40 @@ class APIClientTest {
         )
         assertFalse(""""signature"""" in encoded, "a null nullish field is left out")
     }
+
+    @Test
+    fun testAddPhotosSendsEachListItem() = runTest {
+        val added = client.photos.addPhotos {
+            body(
+                ownerId = API.UserId("1"),
+                visibility = API.PhotoVisibility.ONLY_ME,
+                tags = listOf("work", "urgent"),
+                photos = listOf(
+                    APIClient.MultipartFile("beach".toByteArray(), "beach.png", "image/png"),
+                    APIClient.MultipartFile("sunset".toByteArray(), "sunset.png", "image/png"),
+                ),
+            )
+        }
+        assertEquals(API.UserId("1"), added.body.ownerId)
+        assertEquals(API.PhotoVisibility.ONLY_ME, added.body.visibility)
+        assertEquals(listOf("work", "urgent"), added.body.tags)
+        assertEquals(listOf("beach.png", "sunset.png"), added.body.photos.map { it.name })
+        assertEquals(listOf(5, 6), added.body.photos.map { it.size })
+    }
+
+    @Test
+    fun testAddPhotosSendsAListOfOne() = runTest {
+        val added = client.photos.addPhotos {
+            body(
+                ownerId = API.UserId("1"),
+                visibility = API.PhotoVisibility.EVERYONE,
+                tags = listOf("work"),
+                photos = listOf(
+                    APIClient.MultipartFile("beach".toByteArray(), "beach.png", "image/png"),
+                ),
+            )
+        }
+        assertEquals(listOf("work"), added.body.tags)
+        assertEquals(listOf("beach.png"), added.body.photos.map { it.name })
+    }
 }

@@ -11,13 +11,14 @@ import { groups } from './src/groups';
 import { diagnostics } from './src/routes/diagnostics';
 import { contact } from './src/routes/contact';
 import { newsletter } from './src/routes/newsletter';
+import { photos } from './src/routes/photos';
 import { emailPlugin } from './src/plugins/email';
 import { resendEvents } from './src/resend-events';
 
 /**
  * The shared routes every demo serves, plus the ones only this demo can answer.
  */
-const served = [...routes, diagnostics, contact, newsletter];
+const served = [...routes, diagnostics, contact, newsletter, photos];
 
 export default defineConfig({
     adapter: expressAdapter(),

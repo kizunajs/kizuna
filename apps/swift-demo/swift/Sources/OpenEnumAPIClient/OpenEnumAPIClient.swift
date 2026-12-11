@@ -641,6 +641,38 @@ public enum OpenEnumAPI {
         }
     }
 
+    public enum PhotoVisibility: RawRepresentable, Codable, Sendable, Hashable {
+        case everyone
+        case onlyMe
+        case unknown(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "everyone": self = .everyone
+            case "only-me": self = .onlyMe
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .everyone: return "everyone"
+            case .onlyMe: return "only-me"
+            case let .unknown(value): return value
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            self.init(rawValue: try container.decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
     public struct UserId: RawRepresentable, Codable, Hashable, Sendable {
         public let rawValue: String
 
@@ -853,6 +885,10 @@ public final class OpenEnumAPIClient: Sendable {
 
     public var newsletter: OpenEnumAPINewsletterClient {
         OpenEnumAPINewsletterClient(client: self)
+    }
+
+    public var photos: OpenEnumAPIPhotosClient {
+        OpenEnumAPIPhotosClient(client: self)
     }
 
     public enum UsersListUsers {
@@ -4153,6 +4189,111 @@ public final class OpenEnumAPIClient: Sendable {
             }
         }
     }
+
+    public enum PhotosAddPhotos {
+
+        public struct Input: Sendable, Equatable {
+            public let ownerId: OpenEnumAPI.UserId
+            public let visibility: OpenEnumAPI.PhotoVisibility
+            public let tags: [String]
+            public let photos: [OpenEnumAPIClient.MultipartFile]
+
+            public init(
+                ownerId: OpenEnumAPI.UserId,
+                visibility: OpenEnumAPI.PhotoVisibility,
+                tags: [String],
+                photos: [OpenEnumAPIClient.MultipartFile]
+            ) {
+                self.ownerId = ownerId
+                self.visibility = visibility
+                self.tags = tags
+                self.photos = photos
+            }
+        }
+
+        public struct Response201: Codable, Sendable, Equatable {
+            public let ownerId: OpenEnumAPI.UserId
+            public let visibility: OpenEnumAPI.PhotoVisibility
+            public let tags: [String]
+            public let photos: [Response201PhotosItem]
+
+            public init(
+                ownerId: OpenEnumAPI.UserId,
+                visibility: OpenEnumAPI.PhotoVisibility,
+                tags: [String],
+                photos: [Response201PhotosItem]
+            ) {
+                self.ownerId = ownerId
+                self.visibility = visibility
+                self.tags = tags
+                self.photos = photos
+            }
+        }
+
+        public struct Response201PhotosItem: Codable, Sendable, Equatable {
+            public let name: String
+            public let size: Int
+
+            public init(
+                name: String,
+                size: Int
+            ) {
+                self.name = name
+                self.size = size
+            }
+        }
+
+        public struct Body: Sendable {
+            public let ownerId: OpenEnumAPI.UserId
+            public let visibility: OpenEnumAPI.PhotoVisibility
+            public let tags: [String]
+            public let photos: [OpenEnumAPIClient.MultipartFile]
+
+            public init(
+                ownerId: OpenEnumAPI.UserId,
+                visibility: OpenEnumAPI.PhotoVisibility,
+                tags: [String],
+                photos: [OpenEnumAPIClient.MultipartFile]
+            ) {
+                self.ownerId = ownerId
+                self.visibility = visibility
+                self.tags = tags
+                self.photos = photos
+            }
+
+            public static func body(
+                ownerId: OpenEnumAPI.UserId,
+                visibility: OpenEnumAPI.PhotoVisibility,
+                tags: [String],
+                photos: [OpenEnumAPIClient.MultipartFile]
+            ) -> Self {
+                .init(ownerId: ownerId, visibility: visibility, tags: tags, photos: photos)
+            }
+        }
+
+        public struct Result: Sendable {
+            public let body: Response201
+
+            public init(body: Response201) {
+                self.body = body
+            }
+        }
+
+        public enum Failure: Swift.Error, Sendable, KizunaDecodableFailure {
+            case requestFailed(Swift.Error)
+            case invalidRequest
+            case cancelled
+            case invalidResponse
+            case decoding(Swift.Error, statusCode: Int, data: Foundation.Data)
+            case unexpectedStatus(Int, Foundation.Data)
+            case badRequest(OpenEnumAPIClient.ValidationError)
+
+            public var isCancelled: Bool {
+                if case .cancelled = self { return true }
+                return false
+            }
+        }
+    }
 }
 
 public struct OpenEnumAPIUsersClient: Sendable {
@@ -4455,7 +4596,7 @@ public struct OpenEnumAPIUsersClient: Sendable {
         for (name, value) in client.requestContextHeaders { request.setValue(value, forHTTPHeaderField: name) }
         var multipart = Kizuna.MultipartBuilder()
         multipart.appendFile(name: "file", file: body.file)
-        multipart.appendField(name: "userId", value: String(describing: body.userId))
+        multipart.appendField(name: "userId", value: body.userId)
         request.httpBody = multipart.finalize()
         request.setValue(multipart.contentType, forHTTPHeaderField: "Content-Type")
         let (data, statusCode, _) = try await Kizuna.send(&request, session: client.session, retry: client.retry, requestMiddleware: client.requestMiddleware, responseMiddleware: client.responseMiddleware, failure: OpenEnumAPIClient.UsersUploadAvatar.Failure.self)
@@ -5299,6 +5440,43 @@ public struct OpenEnumAPINewsletterClient: Sendable {
     }
 }
 
+public struct OpenEnumAPIPhotosClient: Sendable {
+    private let client: OpenEnumAPIClient
+
+    init(client: OpenEnumAPIClient) {
+        self.client = client
+    }
+
+    /// Add photos, answered with what the server received
+    public func addPhotos(_ body: OpenEnumAPIClient.PhotosAddPhotos.Body) async throws(OpenEnumAPIClient.PhotosAddPhotos.Failure) -> OpenEnumAPIClient.PhotosAddPhotos.Result {
+        let path = "/photos"
+        let url = try Kizuna.makeURL(baseURL: client.baseURL, path: path, queryItems: [], failure: OpenEnumAPIClient.PhotosAddPhotos.Failure.self)
+        var request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: client.timeout)
+        request.httpMethod = "POST"
+        for (name, value) in client.requestContextHeaders { request.setValue(value, forHTTPHeaderField: name) }
+        var multipart = Kizuna.MultipartBuilder()
+        multipart.appendField(name: "ownerId", value: body.ownerId)
+        multipart.appendField(name: "visibility", value: body.visibility)
+        multipart.appendField(name: "tags", value: body.tags)
+        for file in body.photos {
+            multipart.appendFile(name: "photos", file: file)
+        }
+        request.httpBody = multipart.finalize()
+        request.setValue(multipart.contentType, forHTTPHeaderField: "Content-Type")
+        let (data, statusCode, _) = try await Kizuna.send(&request, session: client.session, retry: client.retry, requestMiddleware: client.requestMiddleware, responseMiddleware: client.responseMiddleware, failure: OpenEnumAPIClient.PhotosAddPhotos.Failure.self)
+        switch statusCode {
+        case 201:
+            let body = try Kizuna.decode(OpenEnumAPIClient.PhotosAddPhotos.Response201.self, from: data, using: client.decoder, statusCode: statusCode, failure: OpenEnumAPIClient.PhotosAddPhotos.Failure.self)
+            return OpenEnumAPIClient.PhotosAddPhotos.Result(body: body)
+        case 400:
+            let payload = try Kizuna.decode(OpenEnumAPIClient.ValidationError.self, from: data, using: client.decoder, statusCode: statusCode, failure: OpenEnumAPIClient.PhotosAddPhotos.Failure.self)
+            throw OpenEnumAPIClient.PhotosAddPhotos.Failure.badRequest(payload)
+        default:
+            throw OpenEnumAPIClient.PhotosAddPhotos.Failure.unexpectedStatus(statusCode, data)
+        }
+    }
+}
+
 public protocol KizunaFailure: Swift.Error {
     static func requestFailed(_ error: Swift.Error) -> Self
     static var invalidRequest: Self { get }
@@ -5691,11 +5869,13 @@ private enum Kizuna {
             self.boundary = boundary
         }
 
-        mutating func appendField(name: String, value: String) {
-            data.append("--\(boundary)\r\n".data(using: .utf8)!)
-            data.append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".data(using: .utf8)!)
-            data.append(value.data(using: .utf8)!)
-            data.append("\r\n".data(using: .utf8)!)
+        mutating func appendField<Value>(name: String, value: Value) {
+            for text in Kizuna.stringifyQueryValue(value) {
+                data.append("--\(boundary)\r\n".data(using: .utf8)!)
+                data.append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".data(using: .utf8)!)
+                data.append(text.data(using: .utf8)!)
+                data.append("\r\n".data(using: .utf8)!)
+            }
         }
 
         mutating func appendFile(name: String, file: OpenEnumAPIClient.MultipartFile) {

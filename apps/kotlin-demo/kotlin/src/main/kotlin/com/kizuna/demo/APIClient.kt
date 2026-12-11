@@ -326,6 +326,12 @@ object API {
     }
 
     @Serializable
+    enum class PhotoVisibility(override val wireValue: String) : KizunaQueryValue {
+        @SerialName("everyone") EVERYONE("everyone"),
+        @SerialName("only-me") ONLY_ME("only-me")
+    }
+
+    @Serializable
     @JvmInline
     value class UserId(val value: String) {
         override fun toString(): String = value
@@ -1995,6 +2001,55 @@ class APIClient(private val baseUrl: String, requestContext: RequestContext = Re
         }
     }
 
+    object PhotosAddPhotos {
+
+        data class Input(
+            val ownerId: API.UserId,
+            val visibility: API.PhotoVisibility,
+            val tags: List<String>,
+            val photos: List<APIClient.MultipartFile>
+        )
+
+        @Serializable
+        data class Response201(
+            val ownerId: API.UserId,
+            val visibility: API.PhotoVisibility,
+            val tags: List<String>,
+            val photos: List<Response201PhotosItem>
+        )
+
+        @Serializable
+        data class Response201PhotosItem(
+            val name: String,
+            val size: Int
+        )
+
+        data class Body(
+            val ownerId: API.UserId,
+            val visibility: API.PhotoVisibility,
+            val tags: List<String>,
+            val photos: List<APIClient.MultipartFile>
+        )
+
+        sealed interface Args {
+            val body: Body
+        }
+
+        object Scope {
+            fun body(ownerId: API.UserId, visibility: API.PhotoVisibility, tags: List<String>, photos: List<APIClient.MultipartFile>): AfterBody = AfterBody(body = Body(ownerId = ownerId, visibility = visibility, tags = tags, photos = photos))
+        }
+
+        class AfterBody internal constructor(override val body: Body) : Args
+
+        data class Result(val body: Response201)
+
+        sealed class Failure(message: String? = null) : Exception(message) {
+            data class BadRequest(val body: APIClient.ValidationError) : Failure()
+            class Unexpected(val statusCode: Int, val data: ByteArray) : Failure("Unexpected status $statusCode")
+            class Decoding(override val cause: Throwable, val statusCode: Int, val data: ByteArray) : Failure(cause.message)
+        }
+    }
+
     val users = APIUsersClient(client, baseUrl, json, requestContextHeaders, requestInterceptor, responseInterceptor, retry, reconnect)
 
     val health = APIHealthClient(client, baseUrl, json, requestContextHeaders, requestInterceptor, responseInterceptor, retry, reconnect)
@@ -2010,6 +2065,8 @@ class APIClient(private val baseUrl: String, requestContext: RequestContext = Re
     val contact = APIContactClient(client, baseUrl, json, requestContextHeaders, requestInterceptor, responseInterceptor, retry, reconnect)
 
     val newsletter = APINewsletterClient(client, baseUrl, json, requestContextHeaders, requestInterceptor, responseInterceptor, retry, reconnect)
+
+    val photos = APIPhotosClient(client, baseUrl, json, requestContextHeaders, requestInterceptor, responseInterceptor, retry, reconnect)
 }
 
 class APIUsersClient(private val client: OkHttpClient, private val baseUrl: String, private val json: Json, private val requestContextHeaders: Map<String, String>, private val requestInterceptor: (suspend (Request.Builder) -> Unit)?, private val responseInterceptor: (suspend (Request, Response) -> Unit)?, private val retry: APIClient.RetryPolicy?, private val reconnect: APIClient.ReconnectPolicy?) {
@@ -2526,7 +2583,9 @@ class APIUsersClient(private val client: OkHttpClient, private val baseUrl: Stri
         val requestBody: RequestBody
         val multipartBuilder = MultipartBody.Builder().setType(MultipartBody.FORM)
         multipartBuilder.addFormDataPart("file", body.file.filename, body.file.data.toRequestBody(body.file.mimeType.toMediaType()))
-        multipartBuilder.addFormDataPart("userId", body.userId.toString())
+        for (text in Kizuna.stringifyQueryValue(body.userId)) {
+            multipartBuilder.addFormDataPart("userId", text)
+        }
         requestBody = multipartBuilder.build()
         var requestBuilder = Request.Builder()
             .url(urlBuilder.build())
@@ -3855,6 +3914,59 @@ class APINewsletterClient(private val client: OkHttpClient, private val baseUrl:
                     throw APIClient.NewsletterSubscribe.Failure.BadRequest(body = payload)
                 }
                 else -> throw APIClient.NewsletterSubscribe.Failure.Unexpected(statusCode = statusCode, data = data)
+            }
+        }
+    }
+}
+
+class APIPhotosClient(private val client: OkHttpClient, private val baseUrl: String, private val json: Json, private val requestContextHeaders: Map<String, String>, private val requestInterceptor: (suspend (Request.Builder) -> Unit)?, private val responseInterceptor: (suspend (Request, Response) -> Unit)?, private val retry: APIClient.RetryPolicy?, private val reconnect: APIClient.ReconnectPolicy?) {
+
+    /** Add photos, answered with what the server received */
+    @Throws(APIClient.PhotosAddPhotos.Failure::class)
+    suspend fun addPhotos(build: APIClient.PhotosAddPhotos.Scope.() -> APIClient.PhotosAddPhotos.Args): APIClient.PhotosAddPhotos.Result {
+        val args = APIClient.PhotosAddPhotos.Scope.build()
+        val body = args.body
+        val path = "/photos"
+        val urlBuilder = Kizuna.resolveUrl(baseUrl, path)
+        val requestBody: RequestBody
+        val multipartBuilder = MultipartBody.Builder().setType(MultipartBody.FORM)
+        for (text in Kizuna.stringifyQueryValue(body.ownerId)) {
+            multipartBuilder.addFormDataPart("ownerId", text)
+        }
+        for (text in Kizuna.stringifyQueryValue(body.visibility)) {
+            multipartBuilder.addFormDataPart("visibility", text)
+        }
+        for (text in Kizuna.stringifyQueryValue(body.tags)) {
+            multipartBuilder.addFormDataPart("tags", text)
+        }
+        for (file in body.photos) {
+            multipartBuilder.addFormDataPart("photos", file.filename, file.data.toRequestBody(file.mimeType.toMediaType()))
+        }
+        requestBody = multipartBuilder.build()
+        var requestBuilder = Request.Builder()
+            .url(urlBuilder.build())
+            .method("POST", requestBody)
+        for ((name, value) in requestContextHeaders) requestBuilder = requestBuilder.header(name, value)
+        requestInterceptor?.invoke(requestBuilder)
+        val httpResponse = Kizuna.send(client, requestBuilder.build(), retry)
+        return httpResponse.use {
+            responseInterceptor?.invoke(requestBuilder.build(), httpResponse)
+            val data = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { httpResponse.body?.bytes() ?: ByteArray(0) }
+            when (val statusCode = httpResponse.code) {
+                201 -> {
+                    try {
+                        val payload = json.decodeFromString<APIClient.PhotosAddPhotos.Response201>(data.decodeToString())
+                        return@use APIClient.PhotosAddPhotos.Result(body = payload)
+                    }
+                    catch (error: Exception) { throw APIClient.PhotosAddPhotos.Failure.Decoding(error, statusCode, data) }
+                }
+                400 -> {
+                    val payload = try {
+                        json.decodeFromString<APIClient.ValidationError>(data.decodeToString())
+                    } catch (error: Exception) { throw APIClient.PhotosAddPhotos.Failure.Decoding(error, statusCode, data) }
+                    throw APIClient.PhotosAddPhotos.Failure.BadRequest(body = payload)
+                }
+                else -> throw APIClient.PhotosAddPhotos.Failure.Unexpected(statusCode = statusCode, data = data)
             }
         }
     }

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Kizuna, type ApiDefinition } from 'kizunajs';
 import { defineConfig } from 'kizunajs';
 import { definePlugin, route } from 'kizunajs/plugin';
+import { FileSchema } from 'kizunajs/schemas';
 import { generateKotlinClient } from './generator.js';
 
 const k = new Kizuna();
@@ -172,7 +173,62 @@ describe('Kotlin generator: nullable', () => {
             baseConfig
         );
         expect(output).toContain('if (body.caption != null) {');
-        expect(output).toContain('multipartBuilder.addFormDataPart("caption", body.caption.toString())');
+        expect(output).toContain('for (text in Kizuna.stringifyQueryValue(body.caption)) {');
+        expect(output).toContain('multipartBuilder.addFormDataPart("caption", text)');
+    });
+
+    it('sends each item of a form list as a part of its own', () => {
+        const output = generateKotlinClient(
+            defineConfig({
+                routes: [
+                    {
+                        addPhotos: {
+                            method: 'POST',
+                            path: '/photos',
+                            contentType: 'multipart/form-data',
+                            body: z.object({
+                                tags: z.array(z.string()),
+                                photos: z.array(FileSchema),
+                            }),
+                            responses: {
+                                204: z.void(),
+                            },
+                        },
+                    },
+                ],
+            }).api,
+            baseConfig
+        );
+        expect(output).toContain('for (text in Kizuna.stringifyQueryValue(body.tags)) {');
+        expect(output).toContain('multipartBuilder.addFormDataPart("tags", text)');
+        expect(output).toContain('for (file in body.photos) {');
+        expect(output).toContain(
+            'multipartBuilder.addFormDataPart("photos", file.filename, file.data.toRequestBody(file.mimeType.toMediaType()))'
+        );
+    });
+
+    it('leaves @Serializable off a body whose only files are in a list', () => {
+        const output = generateKotlinClient(
+            defineConfig({
+                routes: [
+                    {
+                        addPhotos: {
+                            method: 'POST',
+                            path: '/photos',
+                            contentType: 'multipart/form-data',
+                            body: z.object({
+                                photos: z.array(FileSchema),
+                            }),
+                            responses: {
+                                204: z.void(),
+                            },
+                        },
+                    },
+                ],
+            }).api,
+            baseConfig
+        );
+        expect(output).toMatch(/(?<!@Serializable\n\s*)data class Input\(/);
     });
 });
 
