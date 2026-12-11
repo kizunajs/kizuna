@@ -1321,6 +1321,125 @@ describe('MCP server: guards', () => {
     });
 });
 
+describe('MCP server: identity params', () => {
+    const workspaceMember = k.identity.bearer({
+        params: z.object({
+            workspaceId: z.string().startsWith('ws_'),
+        }),
+        context: z.object({
+            workspaceId: z.string(),
+        }),
+    });
+
+    const paramsK = new Kizuna<{
+        auth: {
+            identities: {
+                workspaceMember: typeof workspaceMember;
+            };
+        };
+    }>();
+
+    const paramsContract = defineConfig({
+        auth: {
+            identities: {
+                workspaceMember,
+            },
+        },
+        routes: [
+            {
+                api: paramsK.routes({
+                    getWorkspace: paramsK.route({
+                        method: 'GET',
+                        path: '/workspaces/:workspaceId',
+                        tool: true,
+                        summary: 'Read a workspace',
+                        auth: 'workspaceMember',
+                        responses: {
+                            200: z.object({
+                                workspaceId: z.string(),
+                            }),
+                        },
+                    }),
+                }),
+            },
+        ],
+    }).api;
+
+    const makeParamsApi = (onGuard: (params: unknown) => void) =>
+        assembleApi(paramsContract, {
+            router: {
+                api: {
+                    getWorkspace: (args: Record<string, unknown>) => ({
+                        status: 200,
+                        body: {
+                            workspaceId: (args.auth as { workspaceMember: { workspaceId: string } }).workspaceMember.workspaceId,
+                        },
+                    }),
+                },
+            },
+            guards: {
+                workspaceMember: ({ params }: { params: { workspaceId: string } }) => {
+                    onGuard(params);
+                    return {
+                        workspaceId: params.workspaceId,
+                    };
+                },
+            },
+        }) as Parameters<typeof createMcpServer>[0];
+
+    it('hands the guard the params its identity declares', async () => {
+        let received: unknown;
+        const { client, close } = await connectMcpClient(
+            makeParamsApi((params) => {
+                received = params;
+            })
+        );
+        const result = await client.callTool({
+            name: 'api_get_workspace',
+            arguments: {
+                params: {
+                    workspaceId: 'ws_1',
+                },
+            },
+        });
+        const content = result.content as Array<{ type: string; text: string }>;
+        expect(JSON.parse(content[0]!.text)).toEqual({
+            status: 200,
+            body: {
+                workspaceId: 'ws_1',
+            },
+        });
+        expect(received).toEqual({
+            workspaceId: 'ws_1',
+        });
+        await close();
+    });
+
+    it('answers 400 before the guard runs when the schema rejects a param', async () => {
+        let guardRan = false;
+        const { client, close } = await connectMcpClient(
+            makeParamsApi(() => {
+                guardRan = true;
+            })
+        );
+        const result = await client.callTool({
+            name: 'api_get_workspace',
+            arguments: {
+                params: {
+                    workspaceId: 'acme',
+                },
+            },
+        });
+        const content = result.content as Array<{ type: string; text: string }>;
+        const parsed = JSON.parse(content[0]!.text);
+        expect(result.isError).toBe(true);
+        expect(parsed.status).toBe(400);
+        expect(parsed.body.errors[0].path).toEqual(['workspaceId']);
+        expect(guardRan).toBe(false);
+        await close();
+    });
+});
+
 describe('MCP server: a call runs the way an HTTP request does', () => {
     const workspaceRoutes = k.routes({
         deleteWorkspace: k.route({

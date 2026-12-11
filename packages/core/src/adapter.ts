@@ -15,6 +15,7 @@ import {
     flattenRoutes,
     formatValidationError,
     isRouteDefinition,
+    parseGuardParams,
     validateRequest,
 } from './handler-pipeline.js';
 import { type MatchResult, matchRoute as defaultMatchRoute, sortFlattenedRoutes } from './route-matcher.js';
@@ -268,7 +269,7 @@ export const callGuard = async <HandlerContext>(
 export type GuardRun<HandlerContext = unknown> = (
     args: HandlerContext &
         Credential & {
-            params: Record<string, string>;
+            params: Record<string, unknown>;
             deny: GuardDeny;
             requestContext?: Record<string, unknown>;
         }
@@ -669,7 +670,14 @@ export const boundJobKeys = (meta: JobsMeta | undefined): Set<string> => {
     return bound;
 };
 export type { FlattenedRoute, RouteHandler, Router, RawInputs, ValidationFailure, ValidationStage } from './handler-pipeline.js';
-export { allowedMethodsForPath, flattenRoutes, formatValidationError, isRouteDefinition, validateRequest } from './handler-pipeline.js';
+export {
+    allowedMethodsForPath,
+    flattenRoutes,
+    formatValidationError,
+    isRouteDefinition,
+    parseGuardParams,
+    validateRequest,
+} from './handler-pipeline.js';
 export type {
     HandlersFromRoutes,
     GuardParams,
@@ -1567,11 +1575,21 @@ const invokeRoute = async <NativeRequest, HandlerContext, ResponseContext>(
                 throw new Error(`No guard registered for security scheme "${scheme}" required by route "${routeKey}".`);
             }
             const schemeDefinition = schemes?.[scheme];
+            const guardParams = parseGuardParams(schemeDefinition?.params, params);
+            if (!guardParams.ok) {
+                const formatted = formatValidationError(guardParams.error);
+                return {
+                    kind: 'validation-failed',
+                    stage: guardParams.error.stage,
+                    detail: formatted.detail,
+                    issues: formatted.issues,
+                };
+            }
             const credential = schemeDefinition ? extractCredential(schemeDefinition, request as AdapterRequest<unknown>) : {};
             const guardResult = await callGuard(guard, schemeDefinition, {
                 ...(handlerContext as Record<string, unknown>),
                 ...credential,
-                params,
+                params: guardParams.params,
                 ...(hasRequestContext ? { requestContext } : {}),
             });
             if (isGuardDenial(guardResult)) {

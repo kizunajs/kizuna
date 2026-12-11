@@ -520,6 +520,37 @@ export const validateRequest = (
     };
 };
 
+/**
+ * Parses the path params an identity's guard reads with the identity's `params`
+ * schema, coerced as a route's own params are. An identity without one gets every
+ * path param as it came.
+ */
+export const parseGuardParams = (
+    schema: z.ZodType | undefined,
+    params: Record<string, string>
+): { ok: true; params: Record<string, unknown> } | { ok: false; error: ValidationFailure } => {
+    if (!schema) {
+        return {
+            ok: true,
+            params,
+        };
+    }
+    const result = schema.safeParse(applyCoercion(params, coercionPlanFor(schema)));
+    if (!result.success) {
+        return {
+            ok: false,
+            error: {
+                stage: 'params',
+                issues: result.error.issues,
+            },
+        };
+    }
+    return {
+        ok: true,
+        params: result.data as Record<string, unknown>,
+    };
+};
+
 export const allowedMethodsForPath = (routes: Routes, path: string): Method[] => {
     const methods = new Set<Method>();
     for (const { route } of flattenRoutes(routes)) {

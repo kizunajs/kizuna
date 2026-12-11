@@ -286,8 +286,8 @@ export const member = k.identity
             workspaceId: z.string(),
         }),
     })
-    .guard(async ({ apiKey, params, deny }) => {
-        const membership = apiKey ? await findMembership(apiKey.value, params.workspaceId) : undefined;
+    .guard(async ({ apiKey, deny }) => {
+        const membership = apiKey ? await findMembership(apiKey.value) : undefined;
 
         if (!membership) {
             return deny({
@@ -324,8 +324,8 @@ export const member = k.identity
         }),
         roles,
     })
-    .guard(async ({ apiKey, params, deny }) => {
-        const membership = apiKey ? await findMembership(apiKey.value, params.workspaceId) : undefined;
+    .guard(async ({ apiKey, deny }) => {
+        const membership = apiKey ? await findMembership(apiKey.value) : undefined;
 
         if (!membership) {
             return deny({
@@ -365,8 +365,8 @@ export const member = k.identity
         }),
         roles,
     })
-    .guard(async ({ apiKey, params, deny }) => {
-        const membership = apiKey ? await findMembership(apiKey.value, params.workspaceId) : undefined;
+    .guard(async ({ apiKey, deny }) => {
+        const membership = apiKey ? await findMembership(apiKey.value) : undefined;
 
         if (!membership) {
             return deny({
@@ -470,6 +470,72 @@ A permission outside the catalog is a `400` before the handler runs:
         }
     ]
 }
+```
+
+## Roles that depend on the path
+
+A caller's role can change with what the request acts on. The guard declares the path params it reads under `params`, and returns the role the caller holds there:
+
+```ts title="src/identities.ts"
+export const workspaceMember = k.identity
+    .bearer({
+        scheme: 'user',
+        params: z.object({
+            workspaceId: z.string(),
+        }),
+        context: z.object({
+            userId: z.string(),
+        }),
+        roles,
+    })
+    .guard(async ({ bearer, params, deny }) => {
+        const membership = bearer ? await findMembership(bearer.token, params.workspaceId) : undefined;
+
+        if (!membership) {
+            return deny({
+                status: 403,
+                body: {
+                    detail: 'Forbidden',
+                },
+            });
+        }
+
+        return {
+            userId: membership.userId,
+            role: membership.role,
+        };
+    });
+```
+
+Every route that names `workspaceMember` carries `:workspaceId` in its path, and its `requires` is checked against the role the guard returned for it:
+
+```ts title="src/routes/projects.ts"
+deleteProject: k
+    .route({
+        method: 'DELETE',
+        path: '/workspaces/:workspaceId/projects/:projectId',
+        auth: {
+            identity: 'workspaceMember',
+            requires: {
+                project: ['delete'],
+            },
+        },
+        responses: {
+            204: z.void(),
+        },
+    })
+    .handler(/* ... */),
+```
+
+A route without `:workspaceId` does not compile. A route whose path names nothing the role depends on, like `/me`, names an identity without `params`. Both read the same bearer token, so `scheme: 'user'` emits them as one OpenAPI scheme.
+
+To show the right buttons, `/me` sends what the caller holds in each workspace:
+
+```ts title="src/routes/account.ts"
+workspaces: memberships.map((membership) => ({
+    id: membership.workspaceId,
+    permissions: roles.of(membership.role),
+})),
 ```
 
 ## Rows

@@ -66,8 +66,8 @@ export interface Identity<
     ParamsSchema extends z.ZodType | undefined = z.ZodType | undefined,
 > extends SecurityScheme<ContextSchema> {
     /**
-     * The path parameters this identity's guard reads. A route whose `auth`
-     * names the identity has to carry them, and the guard receives them typed.
+     * The path params this identity's guard reads, which every route naming the
+     * identity carries in its path. The guard receives them parsed with this schema.
      */
     readonly params: ParamsSchema;
     /**
@@ -177,12 +177,26 @@ const make = <
     params: params as ParamsSchema,
 });
 
-export interface BearerConfig<ContextSchema extends z.ZodType | undefined, RolesType extends Roles | undefined> {
+export interface BearerConfig<
+    ContextSchema extends z.ZodType | undefined,
+    RolesType extends Roles | undefined,
+    ParamsSchema extends z.ZodType | undefined = undefined,
+> {
     context?: ContextSchema;
     roles?: RolesType;
     bearerFormat?: string;
     description?: string;
     scheme?: string;
+    /**
+     * The path params this identity's guard reads, which every route naming the
+     * identity carries in its path. A value the schema rejects is answered with `400`.
+     *
+     * @example
+     * params: z.object({
+     *     workspaceId: z.string(),
+     * }),
+     */
+    params?: ParamsSchema;
 }
 
 export interface ApiKeyConfig<
@@ -190,6 +204,7 @@ export interface ApiKeyConfig<
     RolesType extends Roles | undefined,
     Name extends string,
     In extends 'header' | 'query' | 'cookie',
+    ParamsSchema extends z.ZodType | undefined = undefined,
 > {
     name: Name;
     in: In;
@@ -197,16 +212,44 @@ export interface ApiKeyConfig<
     roles?: RolesType;
     description?: string;
     scheme?: string;
+    /**
+     * The path params this identity's guard reads, which every route naming the
+     * identity carries in its path. A value the schema rejects is answered with `400`.
+     *
+     * @example
+     * params: z.object({
+     *     workspaceId: z.string(),
+     * }),
+     */
+    params?: ParamsSchema;
 }
 
-export interface BasicConfig<ContextSchema extends z.ZodType | undefined, RolesType extends Roles | undefined> {
+export interface BasicConfig<
+    ContextSchema extends z.ZodType | undefined,
+    RolesType extends Roles | undefined,
+    ParamsSchema extends z.ZodType | undefined = undefined,
+> {
     context?: ContextSchema;
     roles?: RolesType;
     description?: string;
     scheme?: string;
+    /**
+     * The path params this identity's guard reads, which every route naming the
+     * identity carries in its path. A value the schema rejects is answered with `400`.
+     *
+     * @example
+     * params: z.object({
+     *     workspaceId: z.string(),
+     * }),
+     */
+    params?: ParamsSchema;
 }
 
-export interface OAuth2Config<ContextSchema extends z.ZodType | undefined, RolesType extends Roles | undefined> {
+export interface OAuth2Config<
+    ContextSchema extends z.ZodType | undefined,
+    RolesType extends Roles | undefined,
+    ParamsSchema extends z.ZodType | undefined = undefined,
+> {
     flows: OAuthFlows;
     /**
      * Issuer identifier of the authorization server (RFC 8414), for consumers
@@ -223,9 +266,23 @@ export interface OAuth2Config<ContextSchema extends z.ZodType | undefined, Roles
     roles?: RolesType;
     description?: string;
     scheme?: string;
+    /**
+     * The path params this identity's guard reads, which every route naming the
+     * identity carries in its path. A value the schema rejects is answered with `400`.
+     *
+     * @example
+     * params: z.object({
+     *     workspaceId: z.string(),
+     * }),
+     */
+    params?: ParamsSchema;
 }
 
-export interface OpenIdConnectConfig<ContextSchema extends z.ZodType | undefined, RolesType extends Roles | undefined> {
+export interface OpenIdConnectConfig<
+    ContextSchema extends z.ZodType | undefined,
+    RolesType extends Roles | undefined,
+    ParamsSchema extends z.ZodType | undefined = undefined,
+> {
     openIdConnectUrl: string;
     /**
      * URL of this API's RFC 9728 metadata document, sent as `resource_metadata`
@@ -236,6 +293,16 @@ export interface OpenIdConnectConfig<ContextSchema extends z.ZodType | undefined
     roles?: RolesType;
     description?: string;
     scheme?: string;
+    /**
+     * The path params this identity's guard reads, which every route naming the
+     * identity carries in its path. A value the schema rejects is answered with `400`.
+     *
+     * @example
+     * params: z.object({
+     *     workspaceId: z.string(),
+     * }),
+     */
+    params?: ParamsSchema;
 }
 
 export interface CustomConfig<
@@ -248,9 +315,8 @@ export interface CustomConfig<
     description?: string;
     scheme?: string;
     /**
-     * The path parameters this identity's guard reads, for a credential that
-     * travels in the path. A route whose `auth` names the identity has to carry
-     * them.
+     * The path params this identity's guard reads, which every route naming the
+     * identity carries in its path. A value the schema rejects is answered with `400`.
      *
      * @example
      * params: z.object({
@@ -287,63 +353,91 @@ export interface CustomConfig<
  * });
  */
 export const createIdentity = {
-    bearer: <ContextSchema extends z.ZodType | undefined = undefined, RolesType extends Roles | undefined = undefined>(
-        config: BearerConfig<ContextSchema, RolesType>
-    ): Identity<ContextSchema, RolesType, { bearer: BearerCredential | null }> =>
-        make<ContextSchema, RolesType, { bearer: BearerCredential | null }>(
+    bearer: <
+        ContextSchema extends z.ZodType | undefined = undefined,
+        RolesType extends Roles | undefined = undefined,
+        ParamsSchema extends z.ZodType | undefined = undefined,
+    >(
+        config: BearerConfig<ContextSchema, RolesType, ParamsSchema>
+    ): Identity<ContextSchema, RolesType, { bearer: BearerCredential | null }, ParamsSchema> =>
+        make<ContextSchema, RolesType, { bearer: BearerCredential | null }, ParamsSchema>(
             { type: 'http', scheme: 'bearer', bearerFormat: config.bearerFormat, description: config.description },
             config.context as ContextSchema,
             config.roles as RolesType,
-            config.scheme
+            config.scheme,
+            undefined,
+            undefined,
+            config.params as ParamsSchema
         ),
     apiKey: <
         ContextSchema extends z.ZodType | undefined = undefined,
         RolesType extends Roles | undefined = undefined,
         const Name extends string = string,
         const In extends 'header' | 'query' | 'cookie' = 'header' | 'query' | 'cookie',
+        ParamsSchema extends z.ZodType | undefined = undefined,
     >(
-        config: ApiKeyConfig<ContextSchema, RolesType, Name, In>
-    ): Identity<ContextSchema, RolesType, { apiKey: ApiKeyCredential<In, Name> | null }> =>
-        make<ContextSchema, RolesType, { apiKey: ApiKeyCredential<In, Name> | null }>(
+        config: ApiKeyConfig<ContextSchema, RolesType, Name, In, ParamsSchema>
+    ): Identity<ContextSchema, RolesType, { apiKey: ApiKeyCredential<In, Name> | null }, ParamsSchema> =>
+        make<ContextSchema, RolesType, { apiKey: ApiKeyCredential<In, Name> | null }, ParamsSchema>(
             { type: 'apiKey', name: config.name, in: config.in, description: config.description },
             config.context as ContextSchema,
             config.roles as RolesType,
-            config.scheme
+            config.scheme,
+            undefined,
+            undefined,
+            config.params as ParamsSchema
         ),
-    basic: <ContextSchema extends z.ZodType | undefined = undefined, RolesType extends Roles | undefined = undefined>(
-        config: BasicConfig<ContextSchema, RolesType>
-    ): Identity<ContextSchema, RolesType, { basic: BasicCredential | null }> =>
-        make<ContextSchema, RolesType, { basic: BasicCredential | null }>(
+    basic: <
+        ContextSchema extends z.ZodType | undefined = undefined,
+        RolesType extends Roles | undefined = undefined,
+        ParamsSchema extends z.ZodType | undefined = undefined,
+    >(
+        config: BasicConfig<ContextSchema, RolesType, ParamsSchema>
+    ): Identity<ContextSchema, RolesType, { basic: BasicCredential | null }, ParamsSchema> =>
+        make<ContextSchema, RolesType, { basic: BasicCredential | null }, ParamsSchema>(
             { type: 'http', scheme: 'basic', description: config.description },
             config.context as ContextSchema,
             config.roles as RolesType,
-            config.scheme
+            config.scheme,
+            undefined,
+            undefined,
+            config.params as ParamsSchema
         ),
-    oauth2: <ContextSchema extends z.ZodType | undefined = undefined, RolesType extends Roles | undefined = undefined>(
-        config: OAuth2Config<ContextSchema, RolesType>
-    ): Identity<ContextSchema, RolesType, { oauth2: BearerCredential | null }> => {
+    oauth2: <
+        ContextSchema extends z.ZodType | undefined = undefined,
+        RolesType extends Roles | undefined = undefined,
+        ParamsSchema extends z.ZodType | undefined = undefined,
+    >(
+        config: OAuth2Config<ContextSchema, RolesType, ParamsSchema>
+    ): Identity<ContextSchema, RolesType, { oauth2: BearerCredential | null }, ParamsSchema> => {
         if (config.issuer !== undefined) assertHttpsUrl('issuer', config.issuer);
         if (config.resourceMetadata !== undefined) assertHttpsUrl('resourceMetadata', config.resourceMetadata);
-        return make<ContextSchema, RolesType, { oauth2: BearerCredential | null }>(
+        return make<ContextSchema, RolesType, { oauth2: BearerCredential | null }, ParamsSchema>(
             { type: 'oauth2', flows: config.flows, description: config.description },
             config.context as ContextSchema,
             config.roles as RolesType,
             config.scheme,
             config.issuer,
-            config.resourceMetadata
+            config.resourceMetadata,
+            config.params as ParamsSchema
         );
     },
-    openIdConnect: <ContextSchema extends z.ZodType | undefined = undefined, RolesType extends Roles | undefined = undefined>(
-        config: OpenIdConnectConfig<ContextSchema, RolesType>
-    ): Identity<ContextSchema, RolesType, { openIdConnect: BearerCredential | null }> => {
+    openIdConnect: <
+        ContextSchema extends z.ZodType | undefined = undefined,
+        RolesType extends Roles | undefined = undefined,
+        ParamsSchema extends z.ZodType | undefined = undefined,
+    >(
+        config: OpenIdConnectConfig<ContextSchema, RolesType, ParamsSchema>
+    ): Identity<ContextSchema, RolesType, { openIdConnect: BearerCredential | null }, ParamsSchema> => {
         if (config.resourceMetadata !== undefined) assertHttpsUrl('resourceMetadata', config.resourceMetadata);
-        return make<ContextSchema, RolesType, { openIdConnect: BearerCredential | null }>(
+        return make<ContextSchema, RolesType, { openIdConnect: BearerCredential | null }, ParamsSchema>(
             { type: 'openIdConnect', openIdConnectUrl: config.openIdConnectUrl, description: config.description },
             config.context as ContextSchema,
             config.roles as RolesType,
             config.scheme,
             undefined,
-            config.resourceMetadata
+            config.resourceMetadata,
+            config.params as ParamsSchema
         );
     },
     /**

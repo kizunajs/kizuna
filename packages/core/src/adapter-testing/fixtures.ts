@@ -15,6 +15,7 @@ interface SecuredKConfig {
         identities: {
             user: typeof userIdentity;
             member: typeof memberIdentity;
+            workspaceMember: typeof workspaceMemberIdentity;
         };
     };
 }
@@ -289,6 +290,37 @@ export const memberIdentity = k.identity
 export const ownerToken = 'wst_owner';
 export const adminToken = 'wst_admin';
 
+/**
+ * The workspace a `workspaceMember` caller owns. They are an admin in every other one.
+ */
+export const ownedWorkspaceId = 'ws_owned';
+
+export const workspaceMemberIdentity = k.identity
+    .apiKey({
+        name: 'x-workspace-token',
+        in: 'header',
+        params: z.object({
+            workspaceId: z.string().startsWith('ws_'),
+        }),
+        context: z.object({
+            workspaceId: z.string(),
+        }),
+        roles: workspaceRoles,
+    })
+    .guard(({ apiKey, params, deny }) => {
+        if (!apiKey)
+            return deny({
+                status: 401,
+                body: {
+                    detail: 'Unauthorized',
+                },
+            });
+        return {
+            workspaceId: params.workspaceId,
+            role: params.workspaceId === ownedWorkspaceId ? 'owner' : 'admin',
+        };
+    });
+
 const memberships = new Map<string, { workspaceUserId: string; role: 'owner' | 'admin' }>([
     [ownerToken, { workspaceUserId: '1', role: 'owner' }],
     [adminToken, { workspaceUserId: '2', role: 'admin' }],
@@ -299,6 +331,7 @@ const securedKConfig = {
         identities: {
             user: userIdentity,
             member: memberIdentity,
+            workspaceMember: workspaceMemberIdentity,
         },
     },
 };
@@ -432,6 +465,28 @@ export const securedRoutes = securedK.routes({
             status: 200,
             body: {
                 ok: true,
+            },
+        })),
+    exportWorkspace: securedK
+        .route({
+            method: 'GET',
+            path: '/workspaces/:workspaceId/export',
+            auth: {
+                identity: 'workspaceMember',
+                requires: {
+                    workspace: ['delete'],
+                },
+            },
+            responses: {
+                200: z.object({
+                    workspaceId: z.string(),
+                }),
+            },
+        })
+        .handler(({ auth }) => ({
+            status: 200,
+            body: {
+                workspaceId: auth.workspaceMember.workspaceId,
             },
         })),
     both: securedK

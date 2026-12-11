@@ -233,6 +233,88 @@ describe('an auth the identities do not support', () => {
     });
 });
 
+describe('an identity that reads path params', () => {
+    const workspaceMember = k.identity.bearer({
+        params: z.object({
+            workspaceId: z.string(),
+        }),
+        context: z.object({
+            workspaceUserId: z.string(),
+        }),
+        roles,
+    });
+
+    const paramsK = new Kizuna<{
+        auth: {
+            identities: {
+                workspaceMember: typeof workspaceMember;
+            };
+        };
+    }>();
+
+    const config = {
+        auth: {
+            identities: {
+                workspaceMember,
+            },
+        },
+    };
+
+    it('accepts a route whose path carries the param', () => {
+        expect(() =>
+            defineConfig({
+                ...config,
+                routes: [
+                    paramsK.routes({
+                        workspaces: {
+                            getWorkspace: paramsK.route({
+                                method: 'GET',
+                                path: '/workspaces/:workspaceId',
+                                auth: 'workspaceMember',
+                                responses: {
+                                    200: z.object({
+                                        ok: z.boolean(),
+                                    }),
+                                },
+                            }),
+                        },
+                    }),
+                ],
+            })
+        ).not.toThrow();
+    });
+
+    it('rejects a route whose path does not carry the param', () => {
+        const workspaces = paramsK.routes({
+            // @ts-expect-error the path has no :workspaceId
+            getWorkspace: paramsK.route({
+                method: 'GET',
+                // @ts-expect-error the path has no :workspaceId
+                path: '/workspaces/:id',
+                auth: 'workspaceMember',
+                responses: {
+                    200: z.object({
+                        ok: z.boolean(),
+                    }),
+                },
+            }),
+        });
+
+        expect(() =>
+            defineConfig({
+                ...config,
+                routes: [
+                    {
+                        workspaces,
+                    },
+                ],
+            })
+        ).toThrow(
+            "Route 'workspaces.getWorkspace' names the identity 'workspaceMember', whose guard reads the path param 'workspaceId'. Its path /workspaces/:id has no ':workspaceId'."
+        );
+    });
+});
+
 describe('a route that declares no auth', () => {
     it('is refused when the instance declares an identity', () => {
         const k3Config = {

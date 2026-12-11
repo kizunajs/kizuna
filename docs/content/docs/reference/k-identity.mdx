@@ -28,7 +28,7 @@ import { k } from './k';
 | `k.identity.openIdConnect` | `Authorization: Bearer <token>`              | `{ type: 'openIdConnect', ... }`     |
 | `k.identity.custom`        | Read by the guard (e.g. a path segment)      | none, emits `x-kizuna-guarded`       |
 
-Each builder hands back the identity, waiting for its `guard`. Every one takes `context` (optional), `roles` (optional), `description` (optional), and `scheme` (optional, where identities sharing one credential set the same `scheme` name and emit a single OpenAPI scheme). Method-specific fields:
+Each builder hands back the identity, waiting for its `guard`. Every one takes `context`, `roles`, `params`, `description` and `scheme`, all optional. Identities sharing one credential set the same `scheme` name and emit a single OpenAPI scheme. Method-specific fields:
 
 | Builder                    | Extra fields                                                                                                                                                                                      |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -90,6 +90,41 @@ export const member = k.identity
 `guard` is what runs before the handler of every route whose `auth` names this identity. It receives the credential the method extracted, the path params the identity declares, your framework's own request, and `deny`. Return the identity's `context`, or call `deny({ status, body })` to refuse.
 
 It sits on the identity because that is the one place it belongs to. An identity with no guard cannot authenticate anyone, and [`defineConfig`](/docs/reference/define-config) refuses to assemble an API whose routes name one.
+
+## Path params
+
+A guard that reads a path param declares it under `params`:
+
+```ts title="identities.ts"
+export const workspaceMember = k.identity
+    .bearer({
+        params: z.object({
+            workspaceId: z.string(),
+        }),
+        context: z.object({
+            userId: z.string(),
+        }),
+        roles,
+    })
+    .guard(async ({ bearer, params, deny }) => {
+        const membership = bearer ? await db.memberships.find(bearer.token, params.workspaceId) : null;
+        if (!membership)
+            return deny({
+                status: 403,
+                body: {
+                    detail: 'Forbidden',
+                },
+            });
+        return {
+            userId: membership.userId,
+            role: membership.role,
+        };
+    });
+```
+
+The guard receives them parsed with the schema, coerced the way a route's own params are. A value the schema rejects is answered with `400` before the guard runs.
+
+Every route whose `auth` names the identity carries `:workspaceId` in its path. A route that does not is a type error, and `defineConfig` throws. An identity without `params` hands its guard every path param as a string.
 
 ## `context` vs `roles`
 

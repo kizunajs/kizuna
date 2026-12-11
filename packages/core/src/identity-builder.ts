@@ -93,10 +93,14 @@ interface IdentityGuardStep<Id, HandlerContext, RequestContext, GuardSchema> {
  * it.
  */
 export interface IdentityFactories<HandlerContext, RequestContext, GuardSchema> {
-    bearer<ContextSchema extends z.ZodType | undefined = undefined, RolesType extends Roles | undefined = undefined>(
-        config: BearerConfig<ContextSchema, RolesType>
+    bearer<
+        ContextSchema extends z.ZodType | undefined = undefined,
+        RolesType extends Roles | undefined = undefined,
+        ParamsSchema extends z.ZodType | undefined = undefined,
+    >(
+        config: BearerConfig<ContextSchema, RolesType, ParamsSchema>
     ): IdentityBuilder<
-        Identity<ContextSchema, RolesType, { bearer: BearerCredential | null }>,
+        Identity<ContextSchema, RolesType, { bearer: BearerCredential | null }, ParamsSchema>,
         HandlerContext,
         RequestContext,
         GuardSchema
@@ -106,29 +110,47 @@ export interface IdentityFactories<HandlerContext, RequestContext, GuardSchema> 
         RolesType extends Roles | undefined = undefined,
         const Name extends string = string,
         const In extends 'header' | 'query' | 'cookie' = 'header' | 'query' | 'cookie',
+        ParamsSchema extends z.ZodType | undefined = undefined,
     >(
-        config: ApiKeyConfig<ContextSchema, RolesType, Name, In>
+        config: ApiKeyConfig<ContextSchema, RolesType, Name, In, ParamsSchema>
     ): IdentityBuilder<
-        Identity<ContextSchema, RolesType, { apiKey: ApiKeyCredential<In, Name> | null }>,
+        Identity<ContextSchema, RolesType, { apiKey: ApiKeyCredential<In, Name> | null }, ParamsSchema>,
         HandlerContext,
         RequestContext,
         GuardSchema
     >;
-    basic<ContextSchema extends z.ZodType | undefined = undefined, RolesType extends Roles | undefined = undefined>(
-        config: BasicConfig<ContextSchema, RolesType>
-    ): IdentityBuilder<Identity<ContextSchema, RolesType, { basic: BasicCredential | null }>, HandlerContext, RequestContext, GuardSchema>;
-    oauth2<ContextSchema extends z.ZodType | undefined = undefined, RolesType extends Roles | undefined = undefined>(
-        config: OAuth2Config<ContextSchema, RolesType>
+    basic<
+        ContextSchema extends z.ZodType | undefined = undefined,
+        RolesType extends Roles | undefined = undefined,
+        ParamsSchema extends z.ZodType | undefined = undefined,
+    >(
+        config: BasicConfig<ContextSchema, RolesType, ParamsSchema>
     ): IdentityBuilder<
-        Identity<ContextSchema, RolesType, { oauth2: BearerCredential | null }>,
+        Identity<ContextSchema, RolesType, { basic: BasicCredential | null }, ParamsSchema>,
         HandlerContext,
         RequestContext,
         GuardSchema
     >;
-    openIdConnect<ContextSchema extends z.ZodType | undefined = undefined, RolesType extends Roles | undefined = undefined>(
-        config: OpenIdConnectConfig<ContextSchema, RolesType>
+    oauth2<
+        ContextSchema extends z.ZodType | undefined = undefined,
+        RolesType extends Roles | undefined = undefined,
+        ParamsSchema extends z.ZodType | undefined = undefined,
+    >(
+        config: OAuth2Config<ContextSchema, RolesType, ParamsSchema>
     ): IdentityBuilder<
-        Identity<ContextSchema, RolesType, { openIdConnect: BearerCredential | null }>,
+        Identity<ContextSchema, RolesType, { oauth2: BearerCredential | null }, ParamsSchema>,
+        HandlerContext,
+        RequestContext,
+        GuardSchema
+    >;
+    openIdConnect<
+        ContextSchema extends z.ZodType | undefined = undefined,
+        RolesType extends Roles | undefined = undefined,
+        ParamsSchema extends z.ZodType | undefined = undefined,
+    >(
+        config: OpenIdConnectConfig<ContextSchema, RolesType, ParamsSchema>
+    ): IdentityBuilder<
+        Identity<ContextSchema, RolesType, { openIdConnect: BearerCredential | null }, ParamsSchema>,
         HandlerContext,
         RequestContext,
         GuardSchema
