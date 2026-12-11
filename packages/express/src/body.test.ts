@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
+import { z } from 'zod';
 import { expressAdapter, keepRawBody } from './server.js';
-import { responseShapeInput, signedBodyText } from '../../core/src/adapter-testing/fixtures.js';
-import { defineConfig } from 'kizunajs';
+import { formInput, responseShapeInput, signedBodyText } from '../../core/src/adapter-testing/fixtures.js';
+import { Kizuna, defineConfig } from 'kizunajs';
 
 const createApi = () =>
     defineConfig({
@@ -54,6 +55,68 @@ describe('request bodies', () => {
 
         expect(response.status).toBe(400);
         expect(response.body.errors).toHaveLength(1);
+    });
+});
+
+describe('multipart bodies', () => {
+    it('uses the form an app parsed with its own middleware', async () => {
+        const app = express();
+        app.use((req, _res, next) => {
+            req.body = {
+                tags: ['from the middleware'],
+            };
+            next();
+        });
+        defineConfig({
+            ...formInput,
+            adapter: expressAdapter(),
+        }).api.mount(app);
+
+        const response = await request(app).post('/tasks/multipart').field('tags', 'from the client');
+
+        expect(response.status).toBe(201);
+        expect(response.body).toEqual({
+            tags: ['from the middleware'],
+        });
+    });
+
+    it('leaves the form unread on a route that declares no body', async () => {
+        const k = new Kizuna<{
+            adapter: ReturnType<typeof expressAdapter>;
+        }>();
+        const routes = k.routes({
+            streamAttachment: k
+                .route({
+                    method: 'POST',
+                    path: '/attachments',
+                    contentType: 'multipart/form-data',
+                    responses: {
+                        200: z.object({
+                            received: z.string(),
+                        }),
+                    },
+                })
+                .handler(async ({ req }) => {
+                    let received = '';
+                    for await (const chunk of req) received += String(chunk);
+                    return {
+                        status: 200,
+                        body: {
+                            received,
+                        },
+                    };
+                }),
+        });
+        const app = express();
+        defineConfig({
+            adapter: expressAdapter(),
+            routes: [routes],
+        }).api.mount(app);
+
+        const response = await request(app).post('/attachments').field('title', 'Plan');
+
+        expect(response.status).toBe(200);
+        expect(response.body.received).toContain('name="title"');
     });
 });
 

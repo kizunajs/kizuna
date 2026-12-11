@@ -798,6 +798,26 @@ export const bodyLimitRoutes = k.routes({
                 length: body.title.length,
             },
         })),
+    attachToTask: k
+        .route({
+            method: 'POST',
+            path: '/tasks/attachments',
+            contentType: 'multipart/form-data',
+            body: z.object({
+                attachment: FileSchema,
+            }),
+            responses: {
+                201: z.object({
+                    length: z.number(),
+                }),
+            },
+        })
+        .handler(({ body }) => ({
+            status: 201,
+            body: {
+                length: body.attachment.size,
+            },
+        })),
     signTask: k
         .route({
             method: 'POST',

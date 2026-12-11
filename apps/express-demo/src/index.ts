@@ -2,7 +2,6 @@ import express from 'express';
 import { startJobsDevRunner } from 'kizunajs/jobs';
 
 import kizuna from '../kizuna.config';
-import { readMultipart } from './read-multipart';
 
 const app = express();
 
@@ -38,8 +37,6 @@ app.get('/', (_req, res) => {
     </body>
 </html>`);
 });
-
-app.post('/photos', readMultipart);
 
 kizuna.api.mount(app);
 

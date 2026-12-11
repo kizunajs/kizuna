@@ -180,6 +180,16 @@ configBodyLimit,
 
 Left out, the limit is the route's own `bodyLimit`, or 1 MiB.
 
+### `parseMultipartBody`
+
+Parses the bytes of a `multipart/form-data` body into an object, with each file as a `File`. Use it when the framework hands you the body as bytes, as Express and Fastify do. `parseFetchBody` already calls it.
+
+Pass the whole `Content-Type` header, which names the boundary between the parts:
+
+```ts
+readBody: () => parseMultipartBody(request.body, request.headers['content-type'] ?? ''),
+```
+
 ### `entriesToObject`
 
 Converts a `URLSearchParams` or `FormData` to an object. A repeated key, `?ids=1&ids=2`, becomes a list of every value.

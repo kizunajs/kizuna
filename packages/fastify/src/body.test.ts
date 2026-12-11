@@ -6,6 +6,8 @@ import type { AddressInfo } from 'node:net';
 import { z } from 'zod';
 import { Kizuna, defineConfig } from 'kizunajs';
 import { fastifyAdapter } from './server.js';
+import { encodeMultipart } from '../../core/src/adapter-testing/index.js';
+import { formInput } from '../../core/src/adapter-testing/fixtures.js';
 
 interface Config {
     adapter: ReturnType<typeof fastifyAdapter>;
@@ -259,5 +261,86 @@ describe('Fastify: a rawBody route over the body limit', () => {
         });
         expect(replies.get('declared')?.status).toBe(413);
         expect(replies.get('declared')?.read).toBeLessThan(bodyLimit + 4 * chunkSize);
+    });
+});
+
+describe('Fastify: an app with a multipart parser of its own', () => {
+    /**
+     * Adds a parser that leaves the body unread, as `@fastify/multipart` does, and a route that answers with the body it got.
+     */
+    const addOwnUpload = (app: FastifyInstance): void => {
+        app.addContentTypeParser('multipart/form-data', (_request, _payload, done) => done(null));
+        app.post('/own-upload', async (request) => ({
+            hasBody: request.body !== undefined,
+        }));
+    };
+
+    const mountForms = async (app: FastifyInstance): Promise<void> => {
+        await defineConfig({
+            ...formInput,
+            adapter: fastifyAdapter(),
+        }).api.mount(app);
+    };
+
+    const postForm = async (app: FastifyInstance, url: string) => {
+        const form = new FormData();
+        form.append('tags', 'work');
+        const { body, headers } = await encodeMultipart(form);
+        return app.inject({
+            method: 'POST',
+            url,
+            payload: body,
+            headers,
+        });
+    };
+
+    it('uses both parsers when the app adds its own in a plugin scope after mount', async () => {
+        const app = Fastify();
+        await mountForms(app);
+        app.register(async (scope) => addOwnUpload(scope));
+        await app.ready();
+
+        const own = await postForm(app, '/own-upload');
+        expect(own.json()).toEqual({
+            hasBody: false,
+        });
+
+        const task = await postForm(app, '/tasks/multipart');
+        expect(task.statusCode).toBe(201);
+        expect(task.json()).toEqual({
+            tags: ['work'],
+        });
+        await app.close();
+    });
+
+    it('starts when the app adds its own beside kizuna after mount, and uses that one', async () => {
+        const app = Fastify();
+        await mountForms(app);
+        addOwnUpload(app);
+        await app.ready();
+
+        const own = await postForm(app, '/own-upload');
+        expect(own.json()).toEqual({
+            hasBody: false,
+        });
+        await app.close();
+    });
+
+    it('serves two apis that both take forms', async () => {
+        const app = Fastify();
+        await mountForms(app);
+        await app.register(
+            async (scope) => {
+                await mountForms(scope);
+            },
+            {
+                prefix: '/v2',
+            }
+        );
+        await app.ready();
+
+        expect((await postForm(app, '/tasks/multipart')).statusCode).toBe(201);
+        expect((await postForm(app, '/v2/tasks/multipart')).statusCode).toBe(201);
+        await app.close();
     });
 });

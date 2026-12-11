@@ -34,6 +34,7 @@ import {
     type PathParamsResult,
     type Adapter,
     entriesToObject,
+    parseMultipartBody,
     isMethodOverride,
     METHOD_OVERRIDE_HEADER,
     injectedRequestOf,
@@ -249,6 +250,12 @@ export interface KizunaPluginOptions extends FastifyOptions {
 
 const METHOD_OVERRIDE_CONSTRAINT = 'kizunaMethodOverride';
 
+/**
+ * A RegExp, since Fastify refuses a second parser for the same string. An app can still add its own
+ * for `multipart/form-data`, like `@fastify/multipart`, and Fastify picks that one first.
+ */
+const MULTIPART_CONTENT_TYPE = /^multipart\/form-data/;
+
 type ConstraintStrategy = Parameters<FastifyInstance['addConstraintStrategy']>[0];
 type ConstraintStore = NonNullable<ReturnType<ReturnType<ConstraintStrategy['storage']>['get']>>;
 
@@ -303,6 +310,15 @@ export const fastifyKizuna = fastifyPlugin(
         ): void => {
             const shared = sharedSegmentRoute(route.path);
             const bodyLimit = bodyLimitOf(route, configBodyLimit);
+            if (route.contentType === 'multipart/form-data' && !app.hasContentTypeParser(MULTIPART_CONTENT_TYPE)) {
+                app.addContentTypeParser(
+                    MULTIPART_CONTENT_TYPE,
+                    {
+                        parseAs: 'buffer',
+                    },
+                    (_request, body, done) => done(null, body)
+                );
+            }
             const handler = async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
                 const adapterRequest: AdapterRequest<FastifyRequest> = {
                     request,
@@ -324,6 +340,9 @@ export const fastifyKizuna = fastifyPlugin(
                     readBody: () => {
                         if (override) return undefined;
                         if (request.kizunaBodyError !== undefined) throw request.kizunaBodyError;
+                        if (route.contentType === 'multipart/form-data' && Buffer.isBuffer(request.body)) {
+                            return parseMultipartBody(request.body, request.headers['content-type'] ?? '');
+                        }
                         return request.body;
                     },
                     configBodyLimit,

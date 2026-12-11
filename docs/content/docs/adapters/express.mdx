@@ -153,7 +153,7 @@ export const user = k.identity
 
 ## Middleware
 
-For request-scoped values handlers need, use [request context](/docs/request-context). Rate limiting, multipart parsing and the rest go in Express's own `app.use`. Authentication belongs in [guards](#guards).
+For request-scoped values handlers need, use [request context](/docs/request-context). Rate limiting and the rest go in Express's own `app.use`. Authentication belongs in [guards](#guards).
 
 ## Options
 
@@ -238,24 +238,6 @@ kizuna.api.mount(app);
 ```
 
 Without either, a `rawBody` route answers `500`, and the log names the route and both fixes.
-
-## Multipart / file uploads
-
-For routes with `contentType: 'multipart/form-data'`, add a multipart middleware such as `multer` or `busboy` before the Kizuna handler. The adapter reads `req.body` as-is. Kizuna refuses a `Content-Length` over the route's `bodyLimit` before the middleware runs, but a chunked upload is read by the middleware, so give it the same limit.
-
-```ts title="src/index.ts"
-import multer from 'multer';
-
-const upload = multer({
-    storage: multer.memoryStorage(),
-});
-
-app.post('/avatar', upload.single('file'), (req, res, next) => {
-    next();
-});
-
-kizuna.api.mount(app);
-```
 
 ## Streams
 
