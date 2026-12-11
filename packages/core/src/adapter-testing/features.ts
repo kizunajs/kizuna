@@ -73,6 +73,15 @@ export const ADAPTER_FEATURES = {
     'body.rawBody': {
         summary: 'A route with `rawBody: true` receives the body exactly as sent, beside the validated body.',
     },
+    'body.formSingleFileArray': {
+        summary: 'One file for a list field of a multipart body arrives as a one-item list.',
+    },
+    'body.formSingleValueArray': {
+        summary: 'One value for a list field of a multipart or urlencoded body arrives as a one-item list.',
+    },
+    'body.formCoercion': {
+        summary: 'The text in a multipart or urlencoded body coerces to the declared types before validation.',
+    },
     'body.limit413': {
         summary: 'A body one byte over the limit is refused with 413 Problem Details and a closed connection, and one at the limit passes.',
     },

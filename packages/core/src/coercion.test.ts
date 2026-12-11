@@ -248,6 +248,29 @@ describe('startup resolution', () => {
         ]);
     });
 
+    it("resolves a form body's plan before any request", () => {
+        const body = z.object({
+            tags: z.array(z.string()),
+        });
+        resolveCoercionPlans({
+            method: 'POST',
+            path: '/tasks',
+            contentType: 'multipart/form-data',
+            body,
+            responses: {
+                201: z.void(),
+            },
+        });
+        swapShapeField(body, 'tags', z.string());
+        expect(coercionPlanFor(body)).toEqual([
+            {
+                key: 'tags',
+                type: undefined,
+                array: true,
+            },
+        ]);
+    });
+
     it('resolves plans when the config is built', () => {
         const query = z.object({
             page: z.number(),

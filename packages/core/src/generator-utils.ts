@@ -33,6 +33,12 @@ export const isJsonQueryField = (schema: z.core.$ZodType): boolean =>
     });
 
 /**
+ * Whether a route takes its body as a form, where every field arrives as text or a file.
+ */
+export const hasFormBody = (route: Pick<RouteDefinition, 'contentType'>): boolean =>
+    route.contentType === 'multipart/form-data' || route.contentType === 'application/x-www-form-urlencoded';
+
+/**
  * Whether the server validates any part of a route's request and so may answer the automatic 400.
  */
 export const validatesRequest = (route: Pick<RouteDefinition, 'pathParams' | 'query' | 'headers' | 'body'>): boolean =>

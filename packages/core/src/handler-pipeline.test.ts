@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { FileSchema } from './binary.js';
 import { validateRequest } from './handler-pipeline.js';
 import type { RouteDefinition } from './types.js';
 
@@ -467,7 +468,97 @@ describe('headers coercion', () => {
     });
 });
 
-describe('body is not coerced', () => {
+describe('form body coercion', () => {
+    const contentTypes = ['multipart/form-data', 'application/x-www-form-urlencoded'] as const;
+
+    const validateBody = (contentType: RouteDefinition['contentType'], schema: z.ZodType, body: unknown) =>
+        validateRequest(
+            makeRoute({
+                method: 'POST',
+                contentType,
+                body: schema,
+            }),
+            {
+                params: {},
+                query: {},
+                headers: {},
+                body,
+            }
+        );
+
+    it.each(contentTypes)('reads a lone value as a one-item list in %s', (contentType) => {
+        const result = validateBody(
+            contentType,
+            z.object({
+                tags: z.array(z.string()),
+            }),
+            {
+                tags: 'work',
+            }
+        );
+        expect(result).toMatchObject({
+            ok: true,
+            parsed: {
+                body: {
+                    tags: ['work'],
+                },
+            },
+        });
+    });
+
+    it('reads a lone file as a one-item list and leaves a missing list out', () => {
+        const schema = z.object({
+            photos: z.array(FileSchema).optional(),
+        });
+        const photo = new File(['photo'], 'photo.png');
+        const one = validateBody('multipart/form-data', schema, {
+            photos: photo,
+        });
+        expect(one.ok && one.parsed.body).toEqual({
+            photos: [photo],
+        });
+        const none = validateBody('multipart/form-data', schema, {});
+        expect(none.ok && none.parsed.body).toEqual({});
+    });
+
+    it.each(contentTypes)('coerces text to the declared type in %s', (contentType) => {
+        const result = validateBody(
+            contentType,
+            z.object({
+                priority: z.number(),
+                urgent: z.boolean(),
+            }),
+            {
+                priority: '2',
+                urgent: 'false',
+            }
+        );
+        expect(result).toMatchObject({
+            ok: true,
+            parsed: {
+                body: {
+                    priority: 2,
+                    urgent: false,
+                },
+            },
+        });
+    });
+
+    it('refuses a lone value for a list in a JSON body', () => {
+        const result = validateBody(
+            undefined,
+            z.object({
+                tags: z.array(z.string()),
+            }),
+            {
+                tags: 'work',
+            }
+        );
+        expect(result.ok).toBe(false);
+    });
+});
+
+describe('a JSON body is not coerced', () => {
     it('does not coerce body values', () => {
         const route = makeRoute({
             method: 'POST',

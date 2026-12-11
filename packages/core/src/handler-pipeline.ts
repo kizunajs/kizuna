@@ -18,6 +18,7 @@ import type { ExtractPathParams } from './path-params.js';
 import type { ContextOf } from './security-scheme.js';
 import type { GuardHoldings, IdentityRole } from './identity.js';
 import { applyCoercion, coercionPlanFor } from './coercion.js';
+import { hasFormBody } from './generator-utils.js';
 import { nestingLimitOf, nestsDeeperThan } from './nesting-limit.js';
 import type { ProblemDetails, StripProblemEnvelope } from './problem-details.js';
 import type { StreamTools } from './tool-runner.js';
@@ -476,7 +477,7 @@ export const validateRequest = (
             stage: 'body',
             schema: route.body,
             input: raw.body,
-            coerced: false,
+            coerced: hasFormBody(route),
         },
     ];
 
