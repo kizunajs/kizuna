@@ -82,6 +82,12 @@ export const ADAPTER_FEATURES = {
     'body.formCoercion': {
         summary: 'The text in a multipart or urlencoded body coerces to the declared types before validation.',
     },
+    'body.malformedMultipart400': {
+        summary: 'A multipart body that cannot be read as a form answers 400 Problem Details.',
+    },
+    'body.limitMultipart': {
+        summary: 'A multipart body over the limit is refused with 413, with a `Content-Length` or in chunks.',
+    },
     'body.limit413': {
         summary: 'A body one byte over the limit is refused with 413 Problem Details and a closed connection, and one at the limit passes.',
     },

@@ -228,23 +228,6 @@ Both middleware and handlers are then typed:
 });
 ```
 
-## Multipart / file uploads
-
-Routes with `contentType: 'multipart/form-data'` work natively. The adapter calls `request.formData()` internally.
-
-```ts title="src/routes/users.ts"
-.handler(async ({ body }) => {
-    await storage.upload(body.userId, body.file);
-    return {
-        status: 200,
-        body: {
-            size: body.file.size,
-            userId: body.userId,
-        },
-    };
-});
-```
-
 ## Streams
 
 A [stream](/docs/streaming) response is returned as a `NextResponse` with a `ReadableStream` body. The generator's `signal` is `request.signal`.

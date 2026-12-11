@@ -2040,6 +2040,22 @@ export const parseBodyText = (text: string, route: RouteDefinition): unknown => 
 };
 
 /**
+ * Parses the bytes of a `multipart/form-data` body into an object, with each file as a `File`.
+ * The content type is the request's whole header, which names the boundary between the parts.
+ *
+ * @example
+ * readBody: () => parseMultipartBody(request.body, request.headers['content-type'] ?? ''),
+ */
+export const parseMultipartBody = async (bytes: Uint8Array, contentType: string): Promise<Record<string, unknown>> => {
+    const parts = new Response(bytes as Uint8Array<ArrayBuffer>, {
+        headers: {
+            'content-type': contentType,
+        },
+    });
+    return entriesToObject(await parts.formData());
+};
+
+/**
  * Parses a Fetch `Request`'s body by the route's content type, reading at most `limit` bytes.
  * A body past the limit throws {@link ContentTooLargeError}, which the pipeline answers with `413`.
  *
@@ -2052,13 +2068,7 @@ export const parseFetchBody = async (
     limit: number = bodyLimitOf(route, undefined)
 ): Promise<unknown> => {
     if (route.contentType === 'multipart/form-data') {
-        const bytes = await readBodyBytes(request.body, limit);
-        const parts = new Response(bytes, {
-            headers: {
-                'content-type': request.headers.get('content-type') ?? '',
-            },
-        });
-        return entriesToObject(await parts.formData());
+        return parseMultipartBody(await readBodyBytes(request.body, limit), request.headers.get('content-type') ?? '');
     }
     return parseBodyText(await readBodyText(request, limit), route);
 };

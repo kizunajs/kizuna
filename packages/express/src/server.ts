@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction, RequestHandler, Router as ExpressRouter } from 'express';
-import express, { Router as createExpressRouter, json, urlencoded } from 'express';
+import express, { Router as createExpressRouter, json, raw, urlencoded } from 'express';
 import { inject } from 'light-my-request';
 import { Readable, pipeline } from 'node:stream';
 import { IncomingMessage, ServerResponse } from 'node:http';
@@ -33,6 +33,7 @@ import {
     type PathParamsResult,
     type Adapter,
     entriesToObject,
+    parseMultipartBody,
     isMethodOverride,
     METHOD_OVERRIDE_HEADER,
     injectedRequestOf,
@@ -115,21 +116,28 @@ type JsonOptions = Omit<NonNullable<Parameters<typeof json>[0]>, 'limit' | 'infl
  * keeps the text as well, for routes with `rawBody: true`.
  */
 const bodyParserFor = (route: RouteDefinition, jsonOptions: JsonOptions | undefined, limit: number): RequestHandler | undefined => {
-    if (route.contentType === 'multipart/form-data') return undefined;
+    // A multipart route with no `body` is left unread, so its handler can stream `req` itself.
+    if (route.contentType === 'multipart/form-data' && route.body === undefined) return undefined;
     const parse: RequestHandler =
-        route.contentType === 'application/x-www-form-urlencoded'
-            ? urlencoded({
-                  extended: false,
+        route.contentType === 'multipart/form-data'
+            ? raw({
+                  type: 'multipart/form-data',
                   limit,
                   inflate: false,
-                  verify: keepRawBody,
               })
-            : json({
-                  ...jsonOptions,
-                  limit,
-                  inflate: false,
-                  verify: keepRawBody,
-              });
+            : route.contentType === 'application/x-www-form-urlencoded'
+              ? urlencoded({
+                    extended: false,
+                    limit,
+                    inflate: false,
+                    verify: keepRawBody,
+                })
+              : json({
+                    ...jsonOptions,
+                    limit,
+                    inflate: false,
+                    verify: keepRawBody,
+                });
     return (req, res, next) => {
         // A body refused from its headers is never read, and the route answers the refusal.
         if (req.body !== undefined || checkBodyHeaders(route, req.headers, limit) !== undefined) {
@@ -372,6 +380,9 @@ export function mountExpress(api: ExpressApi, app: AppLike, options?: ExpressOpt
                     readBody: () => {
                         if (override) return undefined;
                         if (req.kizunaBodyError !== undefined) throw req.kizunaBodyError;
+                        if (route.contentType === 'multipart/form-data' && Buffer.isBuffer(req.body)) {
+                            return parseMultipartBody(req.body, req.headers['content-type'] ?? '');
+                        }
                         return req.body;
                     },
                     configBodyLimit,

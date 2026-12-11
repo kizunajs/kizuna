@@ -69,6 +69,7 @@ uploadAvatar: k
         method: 'POST',
         path: '/avatar',
         contentType: 'multipart/form-data',
+        bodyLimit: 10 * 1024 * 1024,
         body: z.object({
             file: FileSchema,
             userId: z.string(),
@@ -79,7 +80,19 @@ uploadAvatar: k
             }),
         },
     })
-    .handler(/* ... */),
+    .handler(async ({ body }) => {
+        await storage.upload(body.userId, body.file);
+        return {
+            status: 200,
+            body: {
+                size: body.file.size,
+            },
+        };
+    }),
 ```
+
+Kizuna parses the form and holds it in memory, and each file arrives as a `File`. A form over 1 MiB is answered with `413`. A phone photo is often larger, so raise the route's [`bodyLimit`](/docs/routes#request-body-size), as this one does.
+
+The file's `name` and `type` are whatever the client sent. Never use the name as a path, and check the bytes before you trust the type.
 
 A field that takes several files is `z.array(FileSchema)`. One file arrives as a one-item list.

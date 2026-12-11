@@ -779,6 +779,52 @@ export const testAdapterFeatures = <Api>(adapter: AdapterUnderTest<Api>): void =
             expect(invalid.status).toBe(400);
         },
 
+        'body.malformedMultipart400': async () => {
+            await using(
+                {
+                    input: formInput,
+                },
+                async (tasks) => {
+                    const response = await tasks.request({
+                        method: 'POST',
+                        path: '/tasks/multipart',
+                        body: 'not a form',
+                        headers: {
+                            'content-type': 'multipart/form-data; boundary=tasks',
+                        },
+                    });
+                    expect(response.status).toBe(400);
+                    expect(response.headers.get('content-type')).toContain('application/problem+json');
+                }
+            );
+        },
+
+        'body.limitMultipart': async () => {
+            const form = new FormData();
+            form.append('attachment', new File(['a'.repeat(TASK_BODY_LIMIT)], 'plan.txt'));
+            const encoded = await encodeMultipart(form);
+            await usingBodyLimit(async (tasks) => {
+                const declared = await tasks.request({
+                    method: 'POST',
+                    path: '/tasks/attachments',
+                    ...encoded,
+                });
+                expect(declared.status).toBe(413);
+
+                const chunked = await tasks.request({
+                    method: 'POST',
+                    path: '/tasks/attachments',
+                    ...encoded,
+                    chunked: true,
+                });
+                expect(chunked.status).toBe(413);
+                expect(chunked.body).toMatchObject({
+                    status: 413,
+                    detail: `The request body is larger than ${TASK_BODY_LIMIT} bytes.`,
+                });
+            });
+        },
+
         'body.limit413': async () => {
             await usingBodyLimit(async (tasks) => {
                 const atLimit = await tasks.request({
