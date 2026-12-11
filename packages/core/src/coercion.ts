@@ -1,10 +1,10 @@
 import type { z } from 'zod';
 import type { RouteDefinition } from './types.js';
 import { readDef, readObjectShape, resolveBaseType, WRAPPER_TYPES } from './zod-internals.js';
-import { isJsonQueryField } from './generator-utils.js';
+import { hasFormBody, isJsonQueryField } from './generator-utils.js';
 
 /**
- * The schema kinds a path/query/header string is coerced into. A field of any
+ * The schema kinds a path/query/header/form string is coerced into. A field of any
  * other kind arrives usable as is.
  */
 const COERCIBLE_TYPES: ReadonlySet<string> = new Set(['number', 'int', 'boolean', 'bigint', 'date']);
@@ -99,6 +99,7 @@ export const resolveCoercionPlans = (route: RouteDefinition): void => {
     if (route.pathParams) coercionPlanFor(route.pathParams);
     if (route.query) coercionPlanFor(route.query);
     if (route.headers) coercionPlanFor(route.headers);
+    if (route.body && hasFormBody(route)) coercionPlanFor(route.body);
 };
 
 const coerceValue = (value: unknown, type: string): unknown => {

@@ -1,3 +1,5 @@
+import { entriesToObject } from '../adapter.js';
+
 export type TestMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS';
 
 export interface TestRequest {
@@ -61,6 +63,31 @@ export const fetchTestRequest = async (baseUrl: string, { method, path, body, he
         body: readTestBody(text),
         text,
     };
+};
+
+/**
+ * Writes a form as the multipart text a client sends, with the content type that names its boundary.
+ */
+export const encodeMultipart = async (form: FormData): Promise<{ body: string; headers: Record<string, string> }> => {
+    const encoded = new Response(form);
+    return {
+        body: await encoded.text(),
+        headers: {
+            'content-type': encoded.headers.get('content-type') ?? '',
+        },
+    };
+};
+
+/**
+ * Reads a multipart body into an object, for an adapter whose app brings its own multipart parser.
+ */
+export const parseMultipart = async (bytes: Uint8Array<ArrayBuffer>, contentType: string): Promise<Record<string, unknown>> => {
+    const parts = new Response(bytes, {
+        headers: {
+            'content-type': contentType,
+        },
+    });
+    return entriesToObject(await parts.formData());
 };
 
 export interface TestResponse {

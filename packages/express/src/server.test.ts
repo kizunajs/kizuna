@@ -3,7 +3,7 @@ import request from 'supertest';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expressAdapter, type ExpressApi } from './server.js';
-import { fetchTestRequest, fetchStream, readTestBody, testAdapterFeatures } from '../../core/src/adapter-testing/index.js';
+import { fetchTestRequest, fetchStream, parseMultipart, readTestBody, testAdapterFeatures } from '../../core/src/adapter-testing/index.js';
 import { defineConfig } from 'kizunajs';
 
 testAdapterFeatures({
@@ -11,6 +11,20 @@ testAdapterFeatures({
     createApi: (input) => defineConfig({ ...(input as { routes: never }), adapter: expressAdapter() }).api as unknown as ExpressApi,
     mount: (api, { responseValidation }) => {
         const app = express();
+        // Express reads no multipart, so an app adds its own parser before kizuna.
+        const readMultipartBytes = express.raw({
+            type: 'multipart/form-data',
+        });
+        app.use(readMultipartBytes, (req, _res, next) => {
+            if (!Buffer.isBuffer(req.body)) {
+                next();
+                return;
+            }
+            parseMultipart(new Uint8Array(req.body), req.headers['content-type'] ?? '').then((body) => {
+                req.body = body;
+                next();
+            }, next);
+        });
         api.mount(app, {
             responseValidation,
         });

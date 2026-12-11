@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import Fastify from 'fastify';
+import Fastify, { type FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { Kizuna } from 'kizunajs';
 import { defineConfig } from 'kizunajs';
 import type { AddressInfo } from 'node:net';
 import { fastifyAdapter, type FastifyApi } from './server.js';
-import { fetchTestRequest, fetchStream, readTestBody, testAdapterFeatures } from '../../core/src/adapter-testing/index.js';
+import { fetchTestRequest, fetchStream, parseMultipart, readTestBody, testAdapterFeatures } from '../../core/src/adapter-testing/index.js';
 
 interface Config {
     adapter: ReturnType<typeof fastifyAdapter>;
@@ -66,6 +66,14 @@ testAdapterFeatures({
     createApi: (input) => defineConfig({ ...(input as { routes: never }), adapter: fastifyAdapter() }).api as unknown as FastifyApi,
     mount: async (api, { responseValidation }) => {
         const app = Fastify();
+        // Fastify reads no multipart, so an app adds its own parser before kizuna.
+        app.addContentTypeParser(
+            'multipart/form-data',
+            {
+                parseAs: 'buffer',
+            },
+            (request: FastifyRequest, body: Buffer) => parseMultipart(new Uint8Array(body), request.headers['content-type'] ?? '')
+        );
         await api.mount(app, {
             responseValidation,
         });

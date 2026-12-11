@@ -4,6 +4,7 @@ import { Kizuna } from '../kizuna.js';
 import { defineConfig } from '../define-config.js';
 import { rawResponse } from '../adapter.js';
 import { definePlugin, route } from '../plugin.js';
+import { FileSchema } from '../binary.js';
 
 interface Config {
     groups: typeof kGroups;
@@ -625,6 +626,72 @@ export const responseShapeRoutes = k.routes({
  * pass for the one that was sent.
  */
 export const signedBodyText = '{ "name" :  "Ada" }';
+
+const TaskFormSchema = z.object({
+    tags: z.array(z.string()).optional(),
+    priority: z.number().optional(),
+    urgent: z.boolean().optional(),
+    dueAt: z.date().optional(),
+    reminderDays: z.array(z.int()).optional(),
+});
+
+const ReceivedTaskSchema = z.object({
+    tags: z.array(z.string()).optional(),
+    priority: z.number().optional(),
+    urgent: z.boolean().optional(),
+    dueAt: z.iso.datetime().optional(),
+    reminderDays: z.array(z.int()).optional(),
+});
+
+/**
+ * Routes that take a form and answer with the fields as their handler received them.
+ */
+export const formRoutes = k.routes({
+    createTask: k
+        .route({
+            method: 'POST',
+            path: '/tasks/urlencoded',
+            contentType: 'application/x-www-form-urlencoded',
+            body: TaskFormSchema,
+            responses: {
+                201: ReceivedTaskSchema,
+            },
+        })
+        .handler(({ body }) => ({
+            status: 201,
+            body: {
+                ...body,
+                dueAt: body.dueAt?.toISOString(),
+            },
+        })),
+    createTaskWithAttachments: k
+        .route({
+            method: 'POST',
+            path: '/tasks/multipart',
+            contentType: 'multipart/form-data',
+            body: TaskFormSchema.extend({
+                attachments: z.array(FileSchema).optional(),
+            }),
+            responses: {
+                201: ReceivedTaskSchema.extend({
+                    attachments: z.array(z.string()).optional(),
+                }),
+            },
+        })
+        .handler(({ body }) => ({
+            status: 201,
+            body: {
+                ...body,
+                dueAt: body.dueAt?.toISOString(),
+                attachments: body.attachments?.map((file) => file.name),
+            },
+        })),
+});
+
+export const formInput = {
+    ...config,
+    routes: [formRoutes],
+};
 
 /**
  * The most bytes a task body may hold in {@link bodyLimitInput}.

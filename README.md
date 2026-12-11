@@ -26,7 +26,7 @@ A spec-driven framework for building fully typed REST APIs in TypeScript, where 
 - **TanStack Query**: typed query and mutation options with caching and invalidation
 - **Adapters**: mount your API on Express, Fastify, Hono, or Next.js
 - **HTTP/REST**: follows HTTP and REST standards. RFC 9110 semantics, RFC 9457 Problem Details
-- **Built-in coercion**: query, path, and header params are coerced to their declared types (`z.number()`, `z.boolean()`, `z.date()`, `z.bigint()`), with no manual parsing or `z.coerce` needed
+- **Built-in coercion**: query, path, and header params and form fields are coerced to their declared types (`z.number()`, `z.boolean()`, `z.date()`, `z.bigint()`), with no manual parsing or `z.coerce` needed
 - **OpenAPI generation**: from the same routes, no annotations needed
 - **Native client generation**: typed API clients for Swift (iOS/macOS) and Kotlin (Android/JVM)
 - **Plugins**: extend your API with features built on the routes you already wrote, and get them fully typed in your handlers

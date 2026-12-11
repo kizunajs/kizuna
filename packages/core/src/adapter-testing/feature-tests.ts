@@ -21,6 +21,7 @@ import {
     taskFilterOf,
     TASK_NESTING_LIMIT,
     bodyLimitInput,
+    formInput,
     taskBodyOfSize,
     TASK_BODY_LIMIT,
     backgroundInput,
@@ -34,7 +35,15 @@ import {
     streamedTicksText,
     streamedLinesText,
 } from './fixtures.js';
-import { collectStreamText, readStreamUntil, toMountedApi, type MountedApi, type Transport, type TestResponse } from './transport.js';
+import {
+    collectStreamText,
+    encodeMultipart,
+    readStreamUntil,
+    toMountedApi,
+    type MountedApi,
+    type Transport,
+    type TestResponse,
+} from './transport.js';
 
 /**
  * One adapter, described by its parts. The `never` parameters are what let an api known only at runtime reach a
@@ -103,6 +112,39 @@ export const testAdapterFeatures = <Api>(adapter: AdapterUnderTest<Api>): void =
                 input: bodyLimitInput,
             },
             use
+        );
+
+    const postMultipart = async (fields: ReadonlyArray<[name: string, value: string | File]>): Promise<TestResponse> => {
+        const form = new FormData();
+        for (const [name, value] of fields) form.append(name, value);
+        const encoded = await encodeMultipart(form);
+        return using(
+            {
+                input: formInput,
+            },
+            (tasks) =>
+                tasks.request({
+                    method: 'POST',
+                    path: '/tasks/multipart',
+                    ...encoded,
+                })
+        );
+    };
+
+    const postUrlencoded = (body: string): Promise<TestResponse> =>
+        using(
+            {
+                input: formInput,
+            },
+            (tasks) =>
+                tasks.request({
+                    method: 'POST',
+                    path: '/tasks/urlencoded',
+                    body,
+                    headers: {
+                        'content-type': 'application/x-www-form-urlencoded',
+                    },
+                })
         );
 
     const usingBackground = <T>(use: (mounted: MountedApi) => Promise<T>) =>
@@ -686,6 +728,55 @@ export const testAdapterFeatures = <Api>(adapter: AdapterUnderTest<Api>): void =
                 rawBody: signedBodyText,
                 name: 'Ada',
             });
+        },
+
+        'body.formSingleFileArray': async () => {
+            const one = await postMultipart([['attachments', new File(['plan'], 'plan.txt')]]);
+            expect(one.status, one.text).toBe(201);
+            expect(one.body).toEqual({
+                attachments: ['plan.txt'],
+            });
+
+            const two = await postMultipart([
+                ['attachments', new File(['plan'], 'plan.txt')],
+                ['attachments', new File(['budget'], 'budget.txt')],
+            ]);
+            expect(two.status, two.text).toBe(201);
+            expect(two.body).toEqual({
+                attachments: ['plan.txt', 'budget.txt'],
+            });
+        },
+
+        'body.formSingleValueArray': async () => {
+            for (const response of [await postMultipart([['tags', 'work']]), await postUrlencoded('tags=work')]) {
+                expect(response.status, response.text).toBe(201);
+                expect(response.body).toEqual({
+                    tags: ['work'],
+                });
+            }
+        },
+
+        'body.formCoercion': async () => {
+            const fields: [name: string, value: string][] = [
+                ['priority', '2'],
+                ['urgent', 'true'],
+                ['dueAt', '2026-12-24T16:00:00.000Z'],
+                ['reminderDays', '1'],
+                ['reminderDays', '7'],
+            ];
+            const urlencoded = new URLSearchParams(fields).toString();
+            for (const response of [await postMultipart(fields), await postUrlencoded(urlencoded)]) {
+                expect(response.status, response.text).toBe(201);
+                expect(response.body).toEqual({
+                    priority: 2,
+                    urgent: true,
+                    dueAt: '2026-12-24T16:00:00.000Z',
+                    reminderDays: [1, 7],
+                });
+            }
+
+            const invalid = await postUrlencoded('priority=high');
+            expect(invalid.status).toBe(400);
         },
 
         'body.limit413': async () => {

@@ -16,7 +16,7 @@ import {
 } from './zod-internals.js';
 import { resolveCoercionPlans } from './coercion.js';
 import { parsePath, type PathParamsCheck } from './path-params.js';
-import { isJsonQueryField, isStreamResponse, isZodSchema } from './generator-utils.js';
+import { hasFormBody, isJsonQueryField, isStreamResponse, isZodSchema } from './generator-utils.js';
 import { assertValidStreams, streamSchemas } from './stream.js';
 import { expandStreamTools } from './tool-events.js';
 
@@ -61,7 +61,7 @@ const assertNoCoercion = (route: RouteDefinition, routeKey: string): void => {
         const location = coercedPath ? `${field}.${coercedPath}` : field;
         throw new Error(
             `Route "${routeKey}" uses z.coerce at "${location}". z.coerce is not allowed in a kizuna route.\n` +
-                `kizuna automatically coerces query, path, and header params to their declared types for you, ` +
+                `kizuna automatically coerces query, path, and header params and form fields to their declared types for you, ` +
                 `so use z.number(), z.date(), or z.bigint() instead.`
         );
     }
@@ -236,7 +236,7 @@ const assertFormFileKind = (kind: string, name: string, multipart: boolean, rout
  * A form carries values and lists of values, and a multipart one carries files too (RFC 7578).
  */
 const assertFormFieldsSendable = (route: RouteDefinition, routeKey: string): void => {
-    if (route.contentType !== 'multipart/form-data' && route.contentType !== 'application/x-www-form-urlencoded') return;
+    if (!hasFormBody(route)) return;
     const multipart = route.contentType === 'multipart/form-data';
     for (const [name, field] of fieldsOf(route.body)) {
         const kinds = optionsOf(field).flatMap((option) => optionsOf(listElement(option) ?? option).map(fieldKind));
