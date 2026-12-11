@@ -34,14 +34,33 @@ useView<Client>(options: ViewOptions): View<Client>
 
 ## Returns
 
-| Field    | Type                            | Description                                                                                                                                                   |
-| -------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `client` | `Client`                        | The fetch client's methods for the routes a page may call. Each answers with `{ status, body }`, and empty `headers`                                          |
-| `app`    | `App \| null`                   | The connection to the host from `@modelcontextprotocol/ext-apps`, or `null` until it connects                                                                 |
-| `host`   | `McpUiHostContext \| undefined` | Where the host shows the page, like its `theme`, `displayMode` and `safeAreaInsets`, or `undefined` until it connects. The page renders again when it changes |
-| `error`  | `Error \| null`                 | Why the page could not connect to the host, or `null`                                                                                                         |
+| Field    | Type                                | Description                                                                                                                                                   |
+| -------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `client` | `Client`                            | The fetch client's methods for the routes a page may call. Each answers with `{ status, body }`, and empty `headers`                                          |
+| `result` | `ViewResultOf<Client> \| undefined` | The result of the tool that opened the page, whichever tool that was, or `undefined` until it arrives                                                         |
+| `app`    | `App \| null`                       | The connection to the host from `@modelcontextprotocol/ext-apps`, or `null` until it connects                                                                 |
+| `host`   | `McpUiHostContext \| undefined`     | Where the host shows the page, like its `theme`, `displayMode` and `safeAreaInsets`, or `undefined` until it connects. The page renders again when it changes |
+| `error`  | `Error \| null`                     | Why the page could not connect to the host, or `null`                                                                                                         |
 
 A call made before the host connects waits for it.
+
+### `result`
+
+`result.tool` is the route key of the tool that opened the page, like `'tasks.createTask'`. Checking it narrows `status` and `body` to that route's responses:
+
+```tsx
+const { result } = useView<ToolClient>({
+    name: 'Task board',
+});
+
+if (result?.tool === 'tasks.createTask' && result.status === 201) {
+    return <TaskCard task={result.body} />;
+}
+```
+
+`result` types only the tools in `ToolClient`, which are the ones a page may call. A tool with `visibility: ['model']` still opens the page, but its result has no type here.
+
+Its type is `ViewResultOf<Client>`, exported from `@kizunajs/mcp/react`.
 
 ## Example
 
@@ -71,5 +90,6 @@ export default function TaskCard() {
 ## See also
 
 - [Writing the page in React](/docs/mcp#writing-the-page-in-react)
+- [A view several tools open](/docs/mcp#a-view-several-tools-open)
 - [`useToolResult`](/docs/reference/use-tool-result)
 - [`htmlFromReact`](/docs/reference/html-from-react)

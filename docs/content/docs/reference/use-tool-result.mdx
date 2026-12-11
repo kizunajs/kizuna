@@ -23,6 +23,8 @@ useToolResult(method): Result | undefined
 
 The route's `{ status, body }`, as the method you pass answers it, with empty `headers`. `undefined` until the host sends the result, and when another tool opened the page.
 
+For a page that many tools open, read [`result`](/docs/reference/use-view#result) from `useView`, which holds the result whichever tool opened the page.
+
 ## Example
 
 ```tsx title="src/views/task-card.tsx"

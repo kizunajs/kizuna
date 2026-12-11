@@ -7,6 +7,33 @@ import { clientAt, KEY, ViewState, VIEW } from './view-state.js';
  */
 export type ToolResultOf<Method> = Method extends (...args: never[]) => Promise<infer Result> ? Result : never;
 
+type ToolMethod = (...args: never[]) => Promise<unknown>;
+
+type KeyedResultOf<Result, Tool extends string> = Result extends unknown
+    ? {
+          [Field in keyof ({ tool: Tool } & Result)]: ({ tool: Tool } & Result)[Field];
+      }
+    : never;
+
+type ResultsUnder<Client, Prefix extends string> = {
+    [Key in keyof Client & string]: Client[Key] extends ToolMethod
+        ? KeyedResultOf<ToolResultOf<Client[Key]>, `${Prefix}${Key}`>
+        : ResultsUnder<Client[Key], `${Prefix}${Key}.`>;
+}[keyof Client & string];
+
+/**
+ * The result of whichever tool opened a view's page, with `tool` set to its
+ * route key. Checking `tool` narrows the status and body.
+ *
+ * @example
+ * ```tsx
+ * if (result?.tool === 'tasks.createTask' && result.status === 201) {
+ *     return <TaskCard task={result.body} />;
+ * }
+ * ```
+ */
+export type ViewResultOf<Client> = ResultsUnder<Client, ''>;
+
 /**
  * The arguments a method of a view's client takes, as a tool's input.
  */
@@ -50,6 +77,11 @@ export interface View<Client> {
      */
     client: Client;
     /**
+     * The result of the tool that opened the page, whichever tool that was, or
+     * `undefined` until it arrives. `result.tool` is that tool's route key.
+     */
+    result: ViewResultOf<Client> | undefined;
+    /**
      * The connection to the host from `@modelcontextprotocol/ext-apps`, or
      * `null` until it connects.
      */
@@ -91,6 +123,7 @@ export const useView = <Client extends object>(options: ViewOptions): View<Clien
     const [view] = useState(() => new ViewState());
     const [client] = useState(() => clientAt(view, []) as Client);
     const [host, setHost] = useState<McpUiHostContext>();
+    const result = useSyncExternalStore(view.subscribe, () => view.result) as ViewResultOf<Client> | undefined;
     const { app, error } = useApp({
         appInfo: {
             name: options.name,
@@ -121,6 +154,7 @@ export const useView = <Client extends object>(options: ViewOptions): View<Clien
 
     return {
         client,
+        result,
         app,
         host,
         error,
