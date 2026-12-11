@@ -316,7 +316,7 @@ type OptionsInput<Schema> = Schema extends z.ZodType ? z.input<Schema> : {};
  */
 export interface GenerateContext<Options> {
     /**
-     * The options the app passed, less `output`, validated against the
+     * The options the app passed, less `outputFile`, validated against the
      * `options` schema.
      */
     options: Options;
@@ -333,7 +333,7 @@ export interface GeneratedFileOptions {
     /**
      * Path the file is written to, resolved against the config's directory.
      */
-    output: string;
+    outputFile: string;
 }
 
 const parseOptions = <Schema extends z.ZodType | undefined>(
@@ -358,7 +358,7 @@ export interface ClientDefinition<Schema extends z.ZodType | undefined> {
      */
     target: string;
     /**
-     * A Zod schema for what the app passes in, beside `output`.
+     * A Zod schema for what the app passes in, beside `outputFile`.
      */
     options?: Schema;
     /**
@@ -394,11 +394,11 @@ export const defineClient =
         definition: ClientDefinition<Schema>
     ): ((options: OptionsInput<Schema> & GeneratedFileOptions) => GeneratedFile) =>
     (input) => {
-        const { output, ...rest } = input as GeneratedFileOptions & Record<string, unknown>;
+        const { outputFile, ...rest } = input as GeneratedFileOptions & Record<string, unknown>;
         const options = parseOptions<Schema>(definition.options, rest, `Client '${definition.target}'`);
         return {
             target: definition.target,
-            output,
+            outputFile,
             render: (api) =>
                 walkApi(
                     api,
@@ -418,7 +418,7 @@ export const defineClient =
  */
 export interface GeneratorDefinition<Schema extends z.ZodType | undefined> {
     /**
-     * A Zod schema for what the plugin passes in, beside `output`.
+     * A Zod schema for what the plugin passes in, beside `outputFile`.
      */
     options?: Schema;
     /**
@@ -449,10 +449,10 @@ export const defineGenerator =
         definition: GeneratorDefinition<Schema>
     ): ((options: OptionsInput<Schema> & GeneratedFileOptions) => GeneratedFile) =>
     (input) => {
-        const { output, ...rest } = input as GeneratedFileOptions & Record<string, unknown>;
-        const options = parseOptions<Schema>(definition.options, rest, `The generator for '${output}'`);
+        const { outputFile, ...rest } = input as GeneratedFileOptions & Record<string, unknown>;
+        const options = parseOptions<Schema>(definition.options, rest, `The generator for '${outputFile}'`);
         return {
-            output,
+            outputFile,
             render: (api) =>
                 walkApi(
                     api,

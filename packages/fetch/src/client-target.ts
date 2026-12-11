@@ -34,7 +34,7 @@ export type FetchClientTargetOptions = z.input<typeof FetchClientOptionsSchema> 
  *
  * @example
  * fetchClient({
- *     output: './packages/api-client/src/generated.ts',
+ *     outputFile: './packages/api-client/src/generated.ts',
  * });
  */
 export const fetchClient = defineClient({

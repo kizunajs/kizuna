@@ -19,7 +19,7 @@ export default defineConfig({
     routes,
     clients: [
         swiftClient({
-            output: '../ios/MyApp/Generated/APIClient.swift',
+            outputFile: '../ios/MyApp/Generated/APIClient.swift',
             namespace: 'API',
         }),
     ],

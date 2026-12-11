@@ -39,7 +39,7 @@ export type KotlinClientOptions = z.input<typeof KotlinClientOptionsSchema> & Ge
  *
  * @example
  * kotlinClient({
- *     output: './api/APIClient.kt',
+ *     outputFile: './api/APIClient.kt',
  *     package: 'com.example.api',
  * });
  */

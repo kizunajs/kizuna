@@ -45,10 +45,10 @@ export const gatewayManifest = defineGenerator({
 
 | Field      | What it is                                                                         |
 | ---------- | ---------------------------------------------------------------------------------- |
-| `options`  | A Zod schema for what the plugin passes in, beside `output`                        |
+| `options`  | A Zod schema for what the plugin passes in, beside `outputFile`                    |
 | `generate` | Returns the walk: `processModel` and `processRoute` for each item, then `finalize` |
 
-`finalize` returns the file as one string. Kizuna writes it to `output`, and `kizuna generate --check` compares it byte for byte.
+`finalize` returns the file as one string. Kizuna writes it to `outputFile`, and `kizuna generate --check` compares it byte for byte.
 
 ## Installing it
 
@@ -62,12 +62,12 @@ import { gatewayManifest } from './generator';
 export const gatewayPlugin = definePlugin({
     slug: 'gateway',
     options: z.object({
-        output: z.string(),
+        outputFile: z.string(),
     }),
     setup: ({ options }) => ({
         generators: [
             gatewayManifest({
-                output: options.output,
+                outputFile: options.outputFile,
             }),
         ],
     }),
@@ -77,12 +77,12 @@ export const gatewayPlugin = definePlugin({
 ```ts title="kizuna.config.ts"
 plugins: [
     gatewayPlugin({
-        output: './gateway/routes.json',
+        outputFile: './gateway/routes.json',
     }),
 ],
 ```
 
-`openApiPlugin` works the same way: its `output` option becomes a generator it returns, beside the routes that serve the document.
+`openApiPlugin` works the same way: its `outputFile` option becomes a generator it returns, beside the routes that serve the document.
 
 ## The walk
 
@@ -130,4 +130,4 @@ const [example] = readMetaExamples(fieldSchema);
 - **The output is deterministic.** `--check` re-renders and compares byte for byte, so a timestamp or an unsorted map in the output fails every CI run after the first.
 - **One generator, one file.** For two files, install it twice with two outputs.
 - **The walk is synchronous.** Read whatever you need before you return from `generate`.
-- **`output` resolves against the config's directory**, not the shell's, so `./gateway/routes.json` lands in the same place wherever the command runs.
+- **`outputFile` resolves against the config's directory**, not the shell's, so `./gateway/routes.json` lands in the same place wherever the command runs.

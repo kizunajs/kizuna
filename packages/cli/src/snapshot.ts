@@ -250,6 +250,6 @@ export const snapshotPathFor = (configPath: string): string => {
  * `kizuna generate --check` refuses to let it go stale.
  */
 export const snapshotTarget = (configPath: string): GeneratedFile => ({
-    output: snapshotPathFor(configPath),
+    outputFile: snapshotPathFor(configPath),
     render: renderSnapshot,
 });

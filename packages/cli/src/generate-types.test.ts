@@ -33,7 +33,7 @@ import { routes } from './src/routes';
 
 export default defineConfig({
     routes,
-    clients: [swiftClient({ output: './APIClient.swift' })],
+    clients: [swiftClient({ outputFile: './APIClient.swift' })],
 });
 `);
         expect(types).not.toContain('routes');

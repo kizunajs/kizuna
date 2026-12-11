@@ -25,7 +25,7 @@ export default defineConfig({
     routes: [users],
     clients: [
         fetchClient({
-            output: './src/lib/api-client.generated.ts',
+            outputFile: './src/lib/api-client.generated.ts',
         }),
     ],
 });
@@ -435,7 +435,7 @@ The namespace is called `API` until the config says otherwise, and `namespace` n
 ```ts title="kizuna.config.ts"
 clients: [
     fetchClient({
-        output: './src/lib/api-client.generated.ts',
+        outputFile: './src/lib/api-client.generated.ts',
         namespace: 'MyAPI',
     }),
 ],

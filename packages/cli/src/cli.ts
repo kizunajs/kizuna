@@ -77,21 +77,21 @@ const loadOrDie = async (configPath: string) => {
 const besideConfig = (configPath: string, files: readonly GeneratedFile[]): GeneratedFile[] =>
     files.map((file) => ({
         ...file,
-        output: resolve(dirname(configPath), file.output),
+        outputFile: resolve(dirname(configPath), file.outputFile),
     }));
 
 const runGenerate = async (values: { check?: boolean; config?: string; types?: string }): Promise<void> => {
     const configPath = configPathFrom(values.config);
     const config = await loadOrDie(configPath);
     // `--types` beats the config, which beats the file beside the config.
-    const typesOutput = values.types ?? config.typesOutput;
-    if (typesOutput === undefined) {
+    const typesOutputFile = values.types ?? config.typesOutputFile;
+    if (typesOutputFile === undefined) {
         die(
             `${displayPath(configPath)} declares no \`typescript.outputFile\`, which is where the \`Config\` is written. ` +
                 'Add one, or pass --types.'
         );
     }
-    const typesPath = resolve(dirname(configPath), typesOutput);
+    const typesPath = resolve(dirname(configPath), typesOutputFile);
 
     // Settled first: the generated imports are written relative to it.
     let types: string;
@@ -129,7 +129,7 @@ const runGenerate = async (values: { check?: boolean; config?: string; types?: s
 
     const changed = [
         ...(typesBehind ? [displayPath(typesPath)] : []),
-        ...written.filter((file) => file.changed).map((file) => displayPath(file.output)),
+        ...written.filter((file) => file.changed).map((file) => displayPath(file.outputFile)),
     ];
     process.stdout.write(
         changed.length > 0 ? `Wrote:\n${changed.map((file) => `  ${file}`).join('\n')}\n` : 'Everything was already up to date.\n'

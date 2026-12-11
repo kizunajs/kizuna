@@ -21,7 +21,7 @@ const routes = k.routes({
 
 const swiftClient: GeneratedFile = {
     target: 'swift',
-    output: './APIClient.swift',
+    outputFile: './APIClient.swift',
     render: () => '',
 };
 

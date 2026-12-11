@@ -16,7 +16,7 @@ export interface LoadedApi {
     /**
      * Where `kizuna generate` writes the `Config`, when the config says.
      */
-    typesOutput: string | undefined;
+    typesOutputFile: string | undefined;
     /**
      * What `typescript.extend` adds to the `Config`.
      */
@@ -59,7 +59,7 @@ export const loadConfig = async (configPath: string): Promise<LoadedApi[]> => {
         api: entry.api,
         clients: entry.clients ?? [],
         generators: entry.generators ?? [],
-        typesOutput: entry.typescript?.outputFile,
+        typesOutputFile: entry.typescript?.outputFile,
         typesExtensions: entry.typescript?.extend ?? [],
         diff: entry.diff ?? {},
         config,

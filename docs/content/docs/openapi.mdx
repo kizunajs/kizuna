@@ -67,7 +67,7 @@ The routes are public. Gate them with your framework's own middleware if that is
 
 ### Writing it to disk
 
-Give the plugin an `output`, and `kizuna generate` writes the document there:
+Give the plugin an `outputFile`, and `kizuna generate` writes the document there:
 
 ```ts title="kizuna.config.ts"
 openApiPlugin({
@@ -75,7 +75,7 @@ openApiPlugin({
         title: 'My API',
         version: '1.0.0',
     },
-    output: './openapi.yaml',
+    outputFile: './openapi.yaml',
 }),
 ```
 
@@ -109,7 +109,7 @@ openApiPlugin({
         title: 'My API',
         version: '1.0.0',
     },
-    output: './openapi.internal.yaml',
+    outputFile: './openapi.internal.yaml',
     includeHidden: true,
 }),
 ```
@@ -212,7 +212,7 @@ openApiPlugin({
 | Option            | Default  | Description                                                                             |
 | ----------------- | -------- | --------------------------------------------------------------------------------------- |
 | `info`            | required | OpenAPI `info` object                                                                   |
-| `output`          | none     | Where `kizuna generate` writes the document. `.json` for JSON, anything else for YAML   |
+| `outputFile`      | none     | Where `kizuna generate` writes the document. `.json` for JSON, anything else for YAML   |
 | `includeHidden`   | `false`  | Document [hidden](/docs/routes#hidden-routes) routes too                                |
 | `servers`         | none     | Server URLs                                                                             |
 | `setOperationId`  | `false`  | Set `operationId` from the route key. Use `'concatenated-path'` to include parent keys. |

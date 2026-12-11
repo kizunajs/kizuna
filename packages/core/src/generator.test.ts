@@ -169,17 +169,17 @@ const routeListClient = defineClient({
 describe('defineClient', () => {
     it('renders the file from the walk, skipping hidden routes', () => {
         const client = routeListClient({
-            output: './routes.txt',
+            outputFile: './routes.txt',
         });
 
         expect(client.target).toBe('text');
-        expect(client.output).toBe('./routes.txt');
+        expect(client.outputFile).toBe('./routes.txt');
         expect(client.render(api)).toBe('- users.getUser');
     });
 
     it('passes the options the app gave, validated', () => {
         const client = routeListClient({
-            output: './routes.txt',
+            outputFile: './routes.txt',
             prefix: '*',
         });
 
@@ -189,7 +189,7 @@ describe('defineClient', () => {
     it('throws naming the client and the field when the options are invalid', () => {
         expect(() =>
             routeListClient({
-                output: './routes.txt',
+                outputFile: './routes.txt',
                 prefix: 1 as never,
             })
         ).toThrow(/\[kizuna\] Client 'text' has invalid options: prefix/);
@@ -210,7 +210,7 @@ describe('defineGenerator', () => {
     it('sees every served route, hidden ones included', () => {
         expect(
             manifest({
-                output: './routes.txt',
+                outputFile: './routes.txt',
             }).render(api)
         ).toBe('GET /users/:id\nGET /health hidden\nPOST /webhooks/delivery hidden');
     });
@@ -221,7 +221,7 @@ describe('defineGenerator', () => {
             setup: () => ({
                 generators: [
                     manifest({
-                        output: './routes.txt',
+                        outputFile: './routes.txt',
                     }),
                 ],
             }),
@@ -232,6 +232,6 @@ describe('defineGenerator', () => {
             plugins: [manifestPlugin()],
         });
 
-        expect(generators.map((file) => file.output)).toEqual(['./routes.txt']);
+        expect(generators.map((file) => file.outputFile)).toEqual(['./routes.txt']);
     });
 });

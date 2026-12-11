@@ -49,27 +49,27 @@ export default defineConfig({
     jobs,
     clients: [
         fetchClient({
-            output: './src/lib/api-client.generated.ts',
+            outputFile: './src/lib/api-client.generated.ts',
         }),
         fetchClient({
-            output: '../shared/src/views/api-client.generated.ts',
+            outputFile: '../shared/src/views/api-client.generated.ts',
         }),
         swiftClient({
-            output: '../swift-demo/swift/Sources/APIClient/APIClient.swift',
+            outputFile: '../swift-demo/swift/Sources/APIClient/APIClient.swift',
             namespace: 'API',
         }),
         swiftClient({
-            output: '../swift-demo/swift/Sources/OpenEnumAPIClient/OpenEnumAPIClient.swift',
+            outputFile: '../swift-demo/swift/Sources/OpenEnumAPIClient/OpenEnumAPIClient.swift',
             namespace: 'OpenEnumAPI',
             unknownEnumCase: true,
         }),
         kotlinClient({
-            output: '../kotlin-demo/kotlin/src/main/kotlin/com/kizuna/demo/APIClient.kt',
+            outputFile: '../kotlin-demo/kotlin/src/main/kotlin/com/kizuna/demo/APIClient.kt',
             namespace: 'API',
             package: 'com.kizuna.demo',
         }),
         kotlinClient({
-            output: '../kotlin-demo/kotlin/src/main/kotlin/com/kizuna/demo/openenum/APIClient.kt',
+            outputFile: '../kotlin-demo/kotlin/src/main/kotlin/com/kizuna/demo/openenum/APIClient.kt',
             namespace: 'OpenEnumAPI',
             package: 'com.kizuna.demo.openenum',
             unknownEnumCase: true,

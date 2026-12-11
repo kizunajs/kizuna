@@ -20,7 +20,7 @@ export default defineConfig({
     routes: [users],
     clients: [
         fetchClient({
-            output: './src/lib/api-client.generated.ts',
+            outputFile: './src/lib/api-client.generated.ts',
         }),
     ],
 });

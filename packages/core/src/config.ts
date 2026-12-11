@@ -7,7 +7,7 @@ import type { ApiDefinition } from './api-definition.js';
  *
  * @example
  * swiftClient({
- *     output: './Sources/APIClient/APIClient.swift',
+ *     outputFile: './Sources/APIClient/APIClient.swift',
  * });
  */
 export interface GeneratedFile {
@@ -18,7 +18,7 @@ export interface GeneratedFile {
     /**
      * Path the file is written to, resolved against the config's directory.
      */
-    readonly output: string;
+    readonly outputFile: string;
     /**
      * Renders the file's contents.
      */

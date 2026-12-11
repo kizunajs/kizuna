@@ -19,7 +19,7 @@ export default defineConfig({
     routes,
     clients: [
         kotlinClient({
-            output: '../android/app/src/main/kotlin/com/example/APIClient.kt',
+            outputFile: '../android/app/src/main/kotlin/com/example/APIClient.kt',
             namespace: 'API',
             package: 'com.example',
         }),

@@ -35,7 +35,7 @@ export type SwiftClientOptions = z.input<typeof SwiftClientOptionsSchema> & Gene
  *
  * @example
  * swiftClient({
- *     output: './Sources/APIClient/APIClient.swift',
+ *     outputFile: './Sources/APIClient/APIClient.swift',
  *     namespace: 'API',
  * });
  */

@@ -2843,7 +2843,7 @@ describe('OpenAPI: written documents', () => {
         },
     } satisfies Record<string, unknown>;
 
-    it('writes the document to output', () => {
+    it('writes the document to outputFile', () => {
         const { api, generators } = defineConfig({
             routes: [routes as never],
             plugins: [
@@ -2852,17 +2852,17 @@ describe('OpenAPI: written documents', () => {
                         title: 'Test',
                         version: '1.0.0',
                     },
-                    output: './openapi.json',
+                    outputFile: './openapi.json',
                 }),
             ],
         });
 
-        expect(generators.map((file) => file.output)).toEqual(['./openapi.json']);
+        expect(generators.map((file) => file.outputFile)).toEqual(['./openapi.json']);
         const document = JSON.parse(generators[0]!.render(api)) as { paths: Record<string, unknown> };
         expect(Object.keys(document.paths)).toEqual(['/users']);
     });
 
-    it('writes nothing without output', () => {
+    it('writes nothing without outputFile', () => {
         const { generators } = defineConfig({
             routes: [routes as never],
             plugins: [
