@@ -51,7 +51,7 @@ Flags anything no generated client can produce a type for: `body`, `query`, `pat
 
 ### `z.coerce`
 
-Kizuna already coerces query, path, and header params to their declared types ([see Coercion](/docs/routes#query-path-and-header-coercion)), so `z.coerce` is redundant, and `k.routes` throws on it. Use the plain schema:
+Kizuna already coerces query, path, and header params to their declared types ([see Coercion](/docs/routes#query-path-and-header-coercion)), so `z.coerce` is redundant, and `defineConfig` throws on it. Use the plain schema:
 
 ```ts
 // flagged
@@ -177,7 +177,7 @@ headers: z.object({
 });
 ```
 
-`k.routes` throws on the same fields when the config loads, so the rule shows it in the editor first. See [What each part can carry](/docs/routes#what-each-part-can-carry).
+`defineConfig` throws on the same fields when the config loads, so the rule shows it in the editor first. See [What each part can carry](/docs/routes#what-each-part-can-carry).
 
 ### Across files
 

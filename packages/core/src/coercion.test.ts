@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { applyCoercion, coercionPlanFor, resolveCoercionPlans } from './coercion.js';
-import { groupRoutes } from './routes.js';
+import { defineConfig } from './define-config.js';
 import { readDef } from './zod-internals.js';
 import type { RouteDefinition } from './types.js';
 
@@ -248,21 +248,25 @@ describe('startup resolution', () => {
         ]);
     });
 
-    it('resolves plans when the routes are declared', () => {
+    it('resolves plans when the config is built', () => {
         const query = z.object({
             page: z.number(),
         });
-        groupRoutes({
-            listEvents: {
-                method: 'GET',
-                path: '/events',
-                query,
-                responses: {
-                    200: z.object({
-                        ok: z.boolean(),
-                    }),
+        defineConfig({
+            routes: [
+                {
+                    listEvents: {
+                        method: 'GET',
+                        path: '/events',
+                        query,
+                        responses: {
+                            200: z.object({
+                                ok: z.boolean(),
+                            }),
+                        },
+                    },
                 },
-            },
+            ],
         });
         swapShapeField(query, 'page', z.string());
         expect(coercionPlanFor(query)).toEqual([

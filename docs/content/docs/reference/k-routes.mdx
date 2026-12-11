@@ -82,9 +82,9 @@ A route's `security` is resolved from its [`auth`](/docs/reference/k-route); wri
 
 ## Validation
 
-`pathParams` keys must be exactly the `:name` placeholders in `path`. A mismatch is a type error on `pathParams`, and `k.routes` throws on it at runtime.
+`pathParams` keys must be exactly the `:name` placeholders in `path`. A mismatch is a type error on `pathParams`, and `defineConfig` throws on it at runtime.
 
-`defineConfig` throws on a route in a group its `groups` does not declare, and on two routes that claim the same key. `k.routes` also throws on:
+`defineConfig` throws on a route in a group its `groups` does not declare, and on two routes that claim the same key. It also throws on:
 
 - an empty `z.object({})` as a `body`
 - any `z.coerce` schema, anywhere in the route

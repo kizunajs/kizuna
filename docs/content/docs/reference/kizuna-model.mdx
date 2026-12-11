@@ -98,7 +98,7 @@ export const TaskSchema = Kizuna.model({
 
 Every client writes one `Task` type that holds a list of itself, and the OpenAPI document refers to it with `$ref`. A record works the same as a list.
 
-`k.routes` throws on three shapes no client can write: a schema that holds itself without `Kizuna.model`, since a client refers to a type by its name; `z.lazy`, which every client would type as `unknown`; and a model held directly in a field, like `parent: TaskSchema.optional()`, since a Swift struct cannot contain itself. Hold it in a list, or hold its id.
+`defineConfig` throws on three shapes no client can write: a schema that holds itself without `Kizuna.model`, since a client refers to a type by its name; `z.lazy`, which every client would type as `unknown`; and a model held directly in a field, like `parent: TaskSchema.optional()`, since a Swift struct cannot contain itself. Hold it in a list, or hold its id.
 
 ## Extracting TypeScript types
 

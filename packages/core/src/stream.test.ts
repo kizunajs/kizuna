@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { Kizuna } from './kizuna.js';
+import { defineConfig } from './define-config.js';
 import { BinarySchema } from './binary.js';
 import { ProblemDetailsSchema } from './error-response.js';
 import { encodeStreamBody, formatEvent, streamMode } from './stream.js';
@@ -385,11 +386,15 @@ describe('encodeStreamBody', () => {
     });
 });
 
-describe('k.routes stream validation', () => {
+describe('defineConfig: stream validation', () => {
     const define = (route: Record<string, unknown>) =>
-        k.routes({
-            watch: route,
-        } as never);
+        defineConfig({
+            routes: [
+                k.routes({
+                    watch: route,
+                } as never),
+            ],
+        });
 
     it('accepts a named event stream and an unnamed one', () => {
         expect(() =>
