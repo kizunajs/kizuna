@@ -306,13 +306,14 @@ export const isBinarySchema = (schema: z.core.$ZodType): boolean => {
 export const readMeta = (schema: z.core.$ZodType): Record<string, unknown> | undefined =>
     z.core.globalRegistry.get(schema) as Record<string, unknown> | undefined;
 
-const modelSchemas = new WeakSet<z.core.$ZodType>();
+// Shared through the symbol registry, so a model one copy of kizuna marks is a model to another.
+const MODEL: unique symbol = Symbol.for('kizuna.model') as symbol as typeof MODEL;
 
 /**
  * Marks a schema as a `Kizuna.model` model.
  */
 export const markModelSchema = (schema: z.core.$ZodType): void => {
-    modelSchemas.add(schema);
+    (schema as z.core.$ZodType & Record<typeof MODEL, true>)[MODEL] = true;
 };
 
 /**
@@ -321,7 +322,7 @@ export const markModelSchema = (schema: z.core.$ZodType): void => {
 export const readModelSchema = (schema: z.core.$ZodType): z.core.$ZodType | undefined => {
     let current: z.core.$ZodType | undefined = schema;
     while (current !== undefined) {
-        if (modelSchemas.has(current)) return current;
+        if (Object.hasOwn(current, MODEL)) return current;
         const parent: z.core.$ZodType | undefined = current._zod.parent;
         if (parent === undefined || parent._zod.def !== current._zod.def) return undefined;
         current = parent;
@@ -409,5 +410,5 @@ export const readMetaBrand = (schema: z.core.$ZodType): string | undefined => {
  */
 export const globalRegistrySchemas = (): Map<string, z.core.$ZodType> => {
     const idMap = (z.core.globalRegistry as unknown as { _idmap: Map<string, z.core.$ZodType> })._idmap;
-    return new Map(Array.from(idMap).filter(([, schema]) => modelSchemas.has(schema)));
+    return new Map(Array.from(idMap).filter(([, schema]) => Object.hasOwn(schema, MODEL)));
 };

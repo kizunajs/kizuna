@@ -160,7 +160,7 @@ responses: {
 | `tool_result` | `{ id, name, output }`  |
 | `tool_error`  | `{ id, name, message }` |
 
-`id` ties a result back to its call, and `input` carries the `{ params, query, body }` the route takes. Every route named under `tools` declares `tool`, and `k.routes` throws on one that does not, or on one that streams or takes a form body. `defineConfig` throws on one that `routes` does not list.
+`id` ties a result back to its call, and `input` carries the `{ params, query, body }` the route takes. Every route named under `tools` declares `tool`, and `defineConfig` throws on one that does not, on one that streams or takes a form body, and on one that `routes` does not list.
 
 </Step>
 
@@ -663,7 +663,7 @@ See [MCP](/docs/mcp) for the rest of the endpoint, including OAuth.
 
 Nothing here is a new transport. Every piece reduces to something Kizuna already had.
 
-**The events are folded into the stream at `k.routes` time.** Before a route is validated, `expandStreamTools` turns each route you named into three Zod schemas and merges them into the response's `stream` record, then moves the `tools` field under a symbol, where the handler's `tools` reads it. From that point on the response is an ordinary named-event stream, which is why the four adapters, the OpenAPI generator, the fetch client, and the Swift and Kotlin generators needed no changes to carry tools.
+**The events are folded into the stream when the config is built.** Before a route is validated, `expandStreamTools` turns each route you named into three Zod schemas and merges them into the response's `stream` record, then moves the `tools` field under a symbol, where the handler's `tools` reads it. From that point on the response is an ordinary named-event stream, which is why the four adapters, the OpenAPI generator, the fetch client, and the Swift and Kotlin generators needed no changes to carry tools.
 
 **Each event is a discriminated union on the route's dotted key.** `tool_call` is `z.discriminatedUnion('name', [...])` with one arm per route, each carrying that route's own input. The type-level side walks the same tree to the same dotted keys, so `message.data.input` narrows in TypeScript, the Swift generator emits an `enum` with one case per tool, and the Kotlin generator emits a `sealed interface`.
 

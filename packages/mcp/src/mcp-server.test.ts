@@ -330,17 +330,21 @@ describe('buildMcpTools: which routes publish', () => {
 
     it('refuses a route that publishes but describes nothing', () => {
         expect(() =>
-            k.routes({
-                bare: k.route({
-                    method: 'GET',
-                    path: '/bare',
-                    tool: true,
-                    responses: {
-                        200: z.object({
-                            ok: z.boolean(),
+            defineConfig({
+                routes: [
+                    k.routes({
+                        bare: k.route({
+                            method: 'GET',
+                            path: '/bare',
+                            tool: true,
+                            responses: {
+                                200: z.object({
+                                    ok: z.boolean(),
+                                }),
+                            },
                         }),
-                    },
-                }),
+                    }),
+                ],
             })
         ).toThrow(/describes nothing/);
     });

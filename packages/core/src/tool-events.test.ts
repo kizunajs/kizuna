@@ -4,6 +4,7 @@ import { streamToolsOf, toolEvents } from './tool-events.js';
 import { formatEvent } from './stream.js';
 import { Kizuna } from './kizuna.js';
 import { defineConfig } from './define-config.js';
+import type { Routes } from './types.js';
 
 const toolRoutesK = new Kizuna();
 
@@ -280,6 +281,11 @@ describe('the wire a tool event produces', () => {
 describe('expandStreamTools', () => {
     const k = new Kizuna();
 
+    const configOf = (routes: Routes) =>
+        defineConfig({
+            routes: [routes],
+        });
+
     const declared = k.routes({
         countWords: k.route({
             method: 'POST',
@@ -314,6 +320,9 @@ describe('expandStreamTools', () => {
                 },
             }),
         });
+        defineConfig({
+            routes: [declared, routes],
+        });
 
         const response = routes['reply']!.responses[200] as {
             stream: Record<string, z.ZodType>;
@@ -337,22 +346,24 @@ describe('expandStreamTools', () => {
             }),
         });
         expect(() =>
-            k.routes({
-                reply: k.route({
-                    method: 'POST',
-                    path: '/reply',
-                    responses: {
-                        200: {
-                            stream: {
-                                delta: z.object({
-                                    text: z.string(),
-                                }),
+            configOf(
+                k.routes({
+                    reply: k.route({
+                        method: 'POST',
+                        path: '/reply',
+                        responses: {
+                            200: {
+                                stream: {
+                                    delta: z.object({
+                                        text: z.string(),
+                                    }),
+                                },
+                                tools: undeclared,
                             },
-                            tools: undeclared,
                         },
-                    },
-                }),
-            })
+                    }),
+                })
+            )
         ).toThrow(/naming "countLines", which does not declare `tool`/);
     });
 
@@ -373,22 +384,24 @@ describe('expandStreamTools', () => {
             }),
         });
         expect(() =>
-            k.routes({
-                reply: k.route({
-                    method: 'POST',
-                    path: '/reply',
-                    responses: {
-                        200: {
-                            stream: {
-                                delta: z.object({
-                                    text: z.string(),
-                                }),
+            configOf(
+                k.routes({
+                    reply: k.route({
+                        method: 'POST',
+                        path: '/reply',
+                        responses: {
+                            200: {
+                                stream: {
+                                    delta: z.object({
+                                        text: z.string(),
+                                    }),
+                                },
+                                tools: appOnly,
                             },
-                            tools: appOnly,
                         },
-                    },
-                }),
-            })
+                    }),
+                })
+            )
         ).toThrow(/naming "countLines", whose `visibility` keeps it from the model/);
     });
 
@@ -409,22 +422,24 @@ describe('expandStreamTools', () => {
             }),
         });
         expect(() =>
-            k.routes({
-                reply: k.route({
-                    method: 'POST',
-                    path: '/reply',
-                    responses: {
-                        200: {
-                            stream: {
-                                delta: z.object({
-                                    text: z.string(),
-                                }),
+            configOf(
+                k.routes({
+                    reply: k.route({
+                        method: 'POST',
+                        path: '/reply',
+                        responses: {
+                            200: {
+                                stream: {
+                                    delta: z.object({
+                                        text: z.string(),
+                                    }),
+                                },
+                                tools: streaming,
                             },
-                            tools: streaming,
                         },
-                    },
-                }),
-            })
+                    }),
+                })
+            )
         ).toThrow(/naming "tail", which cannot run as a tool: it streams/);
     });
 
@@ -444,91 +459,99 @@ describe('expandStreamTools', () => {
             } as never),
         });
         expect(() =>
-            k.routes({
-                reply: k.route({
-                    method: 'POST',
-                    path: '/reply',
-                    responses: {
-                        200: {
-                            stream: {
-                                delta: z.object({
-                                    text: z.string(),
-                                }),
+            configOf(
+                k.routes({
+                    reply: k.route({
+                        method: 'POST',
+                        path: '/reply',
+                        responses: {
+                            200: {
+                                stream: {
+                                    delta: z.object({
+                                        text: z.string(),
+                                    }),
+                                },
+                                tools: hiddenTools,
                             },
-                            tools: hiddenTools,
                         },
-                    },
-                }),
-            })
+                    }),
+                })
+            )
         ).toThrow(/naming "health", which cannot run as a tool: it is hidden/);
     });
 
     it('throws when two responses name tools', () => {
         expect(() =>
-            k.routes({
-                reply: k.route({
-                    method: 'POST',
-                    path: '/reply',
-                    responses: {
-                        200: {
-                            stream: {
-                                delta: z.object({
-                                    text: z.string(),
-                                }),
+            configOf(
+                k.routes({
+                    reply: k.route({
+                        method: 'POST',
+                        path: '/reply',
+                        responses: {
+                            200: {
+                                stream: {
+                                    delta: z.object({
+                                        text: z.string(),
+                                    }),
+                                },
+                                tools: declared,
                             },
-                            tools: declared,
-                        },
-                        206: {
-                            stream: {
-                                delta: z.object({
-                                    text: z.string(),
-                                }),
+                            206: {
+                                stream: {
+                                    delta: z.object({
+                                        text: z.string(),
+                                    }),
+                                },
+                                tools: declared,
                             },
-                            tools: declared,
                         },
-                    },
-                }),
-            })
+                    }),
+                })
+            )
         ).toThrow(/name them on one response/);
     });
 
     it('throws when the stream already names a tool event', () => {
         expect(() =>
-            k.routes({
-                reply: k.route({
-                    method: 'POST',
-                    path: '/reply',
-                    responses: {
-                        200: {
-                            stream: {
-                                tool_call: z.object({
-                                    mine: z.string(),
-                                }),
+            configOf(
+                k.routes({
+                    reply: k.route({
+                        method: 'POST',
+                        path: '/reply',
+                        responses: {
+                            200: {
+                                stream: {
+                                    tool_call: z.object({
+                                        mine: z.string(),
+                                    }),
+                                },
+                                tools: declared,
                             },
-                            tools: declared,
                         },
-                    },
-                }),
-            })
+                    }),
+                })
+            )
         ).toThrow(/already names an event "tool_call"/);
     });
 
     it('throws when tools sit beside a single stream schema', () => {
         expect(() =>
-            k.routes({
-                reply: k.route({
-                    method: 'POST',
-                    path: '/reply',
-                    responses: {
-                        200: {
-                            stream: z.object({
-                                text: z.string(),
-                            }),
-                            tools: declared,
+            configOf(
+                k.routes({
+                    reply: k.route({
+                        method: 'POST',
+                        path: '/reply',
+                        responses: {
+                            200: {
+                                stream: z.object({
+                                    text: z.string(),
+                                }),
+                                tools: declared,
+                            },
                         },
-                    },
-                }),
-            })
+                    }),
+                })
+            )
         ).toThrow(/beside a single stream schema/);
     });
 });

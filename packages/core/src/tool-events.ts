@@ -263,7 +263,7 @@ export type StreamWithTools<Def extends StreamResponseDefinition> = Def extends 
 /**
  * Fold a response's `tools` into its `stream`, so everything downstream reads
  * one record of named events and never learns a tool was involved. Called by
- * `k.routes` before a route is validated.
+ * `defineConfig` before a route is validated.
  */
 export const expandStreamTools = (route: RouteDefinition, routeKey: string): void => {
     let namedAt: string | undefined;

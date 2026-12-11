@@ -340,7 +340,7 @@ const assertNoGroupInside = (routes: Routes, prefix?: string): void => {
 };
 
 /**
- * Validate a tree of routes and stamp its group's path, `''` for none.
+ * Stamps a tree of routes with its group's path, `''` for none.
  */
 export function groupRoutes<const T extends Routes>(routes: T & PathParamsCheck<T>): T;
 export function groupRoutes<const T extends Routes>(group: string, routes: T & PathParamsCheck<T>): T;
@@ -348,7 +348,6 @@ export function groupRoutes(first: string | Routes, second?: Routes): Routes {
     const routes = typeof first === 'string' ? second! : first;
     assertNoGroupInside(routes);
     (routes as Record<typeof ROUTES_GROUP, string>)[ROUTES_GROUP] = typeof first === 'string' ? first : '';
-    validateRoutes(routes);
     return routes;
 }
 
@@ -376,13 +375,16 @@ const mergeRoutes = (target: Routes, source: Routes, path: string): void => {
 };
 
 /**
- * The route tree a list of declared trees makes, each at its group's path.
+ * Checks every route in a list of declared trees, and returns the tree they
+ * make, each at its group's path.
  */
 export const assembleRoutes = (declared: readonly Routes[]): Routes => {
     const root: Routes = {};
     for (const entry of declared) {
         // A plain object is routes in no group.
         const routes = isDeclared(entry) ? entry : groupRoutes(entry);
+        // Checked here, once every module has loaded, so a schema's getter can reach a schema in another file.
+        validateRoutes(routes);
         const group = (routes as Record<typeof ROUTES_GROUP, string>)[ROUTES_GROUP];
         let node = root;
         let path = '';

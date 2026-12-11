@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { ROUTES_GROUP, type Routes } from './types.js';
 import { Kizuna } from './kizuna.js';
+import { defineConfig } from './define-config.js';
 import { BinarySchema, FileSchema } from './binary.js';
 
 interface Config {
@@ -23,31 +24,20 @@ const kGroups = k.groups({
     },
 });
 
-describe('k.routes', () => {
-    it('throws when a route has an empty body schema', () => {
-        expect(() =>
-            k.routes.users({
-                emptyAction: k.route({
-                    method: 'POST',
-                    path: '/empty',
-                    body: z.object({}),
-                    responses: {
-                        200: z.object({
-                            ok: z.boolean(),
-                        }),
-                    },
-                }),
-            })
-        ).toThrowError('Route "emptyAction" has an empty body schema (z.object({})). Use z.void() or omit the body field.');
+const configOf = (routes: Routes) =>
+    defineConfig({
+        groups: kGroups,
+        routes: [routes],
     });
 
-    it('throws when a nested route has an empty body schema', () => {
+describe('defineConfig: body schemas', () => {
+    it('throws when a route has an empty body schema', () => {
         expect(() =>
-            k.routes.users({
-                management: {
-                    update: k.route({
-                        method: 'PUT',
-                        path: '/users/:id',
+            configOf(
+                k.routes.users({
+                    emptyAction: k.route({
+                        method: 'POST',
+                        path: '/empty',
                         body: z.object({}),
                         responses: {
                             200: z.object({
@@ -55,61 +45,90 @@ describe('k.routes', () => {
                             }),
                         },
                     }),
-                },
-            })
+                })
+            )
+        ).toThrowError('Route "emptyAction" has an empty body schema (z.object({})). Use z.void() or omit the body field.');
+    });
+
+    it('throws when a nested route has an empty body schema', () => {
+        expect(() =>
+            configOf(
+                k.routes.users({
+                    management: {
+                        update: k.route({
+                            method: 'PUT',
+                            path: '/users/:id',
+                            body: z.object({}),
+                            responses: {
+                                200: z.object({
+                                    ok: z.boolean(),
+                                }),
+                            },
+                        }),
+                    },
+                })
+            )
         ).toThrowError('has an empty body schema');
     });
 
     it('accepts a route with a non-empty body schema', () => {
         expect(() =>
-            k.routes.users({
-                createUser: k.route({
-                    method: 'POST',
-                    path: '/users',
-                    body: z.object({
-                        name: z.string(),
-                    }),
-                    responses: {
-                        201: z.object({
-                            id: z.string(),
+            configOf(
+                k.routes.users({
+                    createUser: k.route({
+                        method: 'POST',
+                        path: '/users',
+                        body: z.object({
+                            name: z.string(),
                         }),
-                    },
-                }),
-            })
+                        responses: {
+                            201: z.object({
+                                id: z.string(),
+                            }),
+                        },
+                    }),
+                })
+            )
         ).not.toThrow();
     });
 
     it('accepts a route with z.void() body', () => {
         expect(() =>
-            k.routes.users({
-                deleteUser: k.route({
-                    method: 'DELETE',
-                    path: '/users/:id',
-                    body: z.void(),
-                    responses: {
-                        204: z.void(),
-                    },
-                }),
-            })
+            configOf(
+                k.routes.users({
+                    deleteUser: k.route({
+                        method: 'DELETE',
+                        path: '/users/:id',
+                        body: z.void(),
+                        responses: {
+                            204: z.void(),
+                        },
+                    }),
+                })
+            )
         ).not.toThrow();
     });
 
     it('accepts a route with no body', () => {
         expect(() =>
-            k.routes.users({
-                getUser: k.route({
-                    method: 'GET',
-                    path: '/users/:id',
-                    responses: {
-                        200: z.object({
-                            id: z.string(),
-                        }),
-                    },
-                }),
-            })
+            configOf(
+                k.routes.users({
+                    getUser: k.route({
+                        method: 'GET',
+                        path: '/users/:id',
+                        responses: {
+                            200: z.object({
+                                id: z.string(),
+                            }),
+                        },
+                    }),
+                })
+            )
         ).not.toThrow();
     });
+});
 
+describe('k.routes', () => {
     it('stamps the group it was declared into', () => {
         const routes = k.routes.users({
             getUser: k.route({
@@ -209,35 +228,41 @@ const routeAnswering = (schema: z.ZodType) =>
         },
     });
 
-describe('k.routes schemas that hold themselves', () => {
+describe('defineConfig: schemas that hold themselves', () => {
     it('accepts a model that holds itself in a list', () => {
         expect(() =>
-            k.routes.users({
-                searchEvents: k.route({
-                    method: 'POST',
-                    path: '/events/search',
-                    body: EventFilterSchema,
-                    responses: {
-                        200: z.array(EventFilterSchema),
-                    },
-                }),
-            })
+            configOf(
+                k.routes.users({
+                    searchEvents: k.route({
+                        method: 'POST',
+                        path: '/events/search',
+                        body: EventFilterSchema,
+                        responses: {
+                            200: z.array(EventFilterSchema),
+                        },
+                    }),
+                })
+            )
         ).not.toThrow();
     });
 
     it('accepts a model that holds itself in a record', () => {
         expect(() =>
-            k.routes.users({
-                getFolder: routeAnswering(FolderSchema),
-            })
+            configOf(
+                k.routes.users({
+                    getFolder: routeAnswering(FolderSchema),
+                })
+            )
         ).not.toThrow();
     });
 
     it('throws on a schema that holds itself without a name', () => {
         expect(() =>
-            k.routes.users({
-                listCategories: routeAnswering(CategorySchema),
-            })
+            configOf(
+                k.routes.users({
+                    listCategories: routeAnswering(CategorySchema),
+                })
+            )
         ).toThrowError(
             'Route "listCategories" holds a schema inside itself at "responses.200.subcategories". A client can only refer to a schema by its name, ' +
                 "so wrap it in Kizuna.model({ title: 'Comment', schema: ... })."
@@ -246,9 +271,11 @@ describe('k.routes schemas that hold themselves', () => {
 
     it('throws on a model that holds itself directly in a field', () => {
         expect(() =>
-            k.routes.users({
-                getTask: routeAnswering(TaskSchema),
-            })
+            configOf(
+                k.routes.users({
+                    getTask: routeAnswering(TaskSchema),
+                })
+            )
         ).toThrowError(
             'Route "getTask" holds a model directly inside itself at "responses.200.parent". A Swift struct cannot contain itself, so hold it in a list, or hold its id.'
         );
@@ -256,171 +283,139 @@ describe('k.routes schemas that hold themselves', () => {
 
     it('throws on z.lazy and shows the getter', () => {
         expect(() =>
-            k.routes.users({
-                listComments: routeAnswering(CommentSchema),
-            })
+            configOf(
+                k.routes.users({
+                    listComments: routeAnswering(CommentSchema),
+                })
+            )
         ).toThrowError(
             'Route "listComments" uses z.lazy at "responses.200", which has no type a client can name.\nMake the schema a Kizuna.model'
         );
     });
 });
 
-describe('k.routes z.coerce ban', () => {
+describe('defineConfig: z.coerce ban', () => {
     it('throws when a top-level query schema is coerced', () => {
         expect(() =>
-            k.routes.users({
-                listItems: k.route({
-                    method: 'GET',
-                    path: '/items',
-                    // eslint-disable-next-line @kizunajs/no-unsupported-schema -- intentional, asserts k.routes throws on z.coerce
-                    query: z.coerce.number(),
-                    responses: {
-                        200: z.object({
-                            ok: z.boolean(),
-                        }),
-                    },
-                }),
-            })
+            configOf(
+                k.routes.users({
+                    listItems: k.route({
+                        method: 'GET',
+                        path: '/items',
+                        // eslint-disable-next-line @kizunajs/no-unsupported-schema -- intentional, asserts defineConfig throws on z.coerce
+                        query: z.coerce.number(),
+                        responses: {
+                            200: z.object({
+                                ok: z.boolean(),
+                            }),
+                        },
+                    }),
+                })
+            )
         ).toThrowError('Route "listItems" uses z.coerce at "query". z.coerce is not allowed in a kizuna route.');
     });
 
     it('throws and points at the nested field path that uses z.coerce', () => {
         expect(() =>
-            k.routes.users({
-                listItems: k.route({
-                    method: 'GET',
-                    path: '/items',
-                    query: z.object({
-                        // eslint-disable-next-line @kizunajs/no-unsupported-schema -- intentional, asserts k.routes throws on z.coerce
-                        page: z.coerce.number(),
-                    }),
-                    responses: {
-                        200: z.object({
-                            ok: z.boolean(),
+            configOf(
+                k.routes.users({
+                    listItems: k.route({
+                        method: 'GET',
+                        path: '/items',
+                        query: z.object({
+                            // eslint-disable-next-line @kizunajs/no-unsupported-schema -- intentional, asserts defineConfig throws on z.coerce
+                            page: z.coerce.number(),
                         }),
-                    },
-                }),
-            })
+                        responses: {
+                            200: z.object({
+                                ok: z.boolean(),
+                            }),
+                        },
+                    }),
+                })
+            )
         ).toThrowError('Route "listItems" uses z.coerce at "query.page". z.coerce is not allowed in a kizuna route.');
     });
 
     it('finds z.coerce hidden inside arrays, wrappers, and unions', () => {
         expect(() =>
-            k.routes.users({
-                createItem: k.route({
-                    method: 'POST',
-                    path: '/items',
-                    body: z.object({
-                        // eslint-disable-next-line @kizunajs/no-unsupported-schema -- intentional, asserts k.routes throws on z.coerce
-                        prices: z.array(z.coerce.number()).optional(),
-                    }),
-                    responses: {
-                        201: z.object({
-                            ok: z.boolean(),
+            configOf(
+                k.routes.users({
+                    createItem: k.route({
+                        method: 'POST',
+                        path: '/items',
+                        body: z.object({
+                            // eslint-disable-next-line @kizunajs/no-unsupported-schema -- intentional, asserts defineConfig throws on z.coerce
+                            prices: z.array(z.coerce.number()).optional(),
                         }),
-                    },
-                }),
-            })
+                        responses: {
+                            201: z.object({
+                                ok: z.boolean(),
+                            }),
+                        },
+                    }),
+                })
+            )
         ).toThrowError('Route "createItem" uses z.coerce at "body.prices". z.coerce is not allowed in a kizuna route.');
     });
 
     it('rejects z.coerce in a response schema', () => {
         expect(() =>
-            k.routes.users({
-                getItem: k.route({
-                    method: 'GET',
-                    path: '/items/:id',
-                    responses: {
-                        200: z.object({
-                            // eslint-disable-next-line @kizunajs/no-unsupported-schema -- intentional, asserts k.routes throws on z.coerce
-                            count: z.coerce.number(),
-                        }),
-                    },
-                }),
-            })
+            configOf(
+                k.routes.users({
+                    getItem: k.route({
+                        method: 'GET',
+                        path: '/items/:id',
+                        responses: {
+                            200: z.object({
+                                // eslint-disable-next-line @kizunajs/no-unsupported-schema -- intentional, asserts defineConfig throws on z.coerce
+                                count: z.coerce.number(),
+                            }),
+                        },
+                    }),
+                })
+            )
         ).toThrowError('Route "getItem" uses z.coerce at "responses.200.count". z.coerce is not allowed in a kizuna route.');
     });
 
     it('accepts plain z.number()/z.date()/z.bigint() and z.any()/z.unknown()', () => {
         expect(() =>
-            k.routes.users({
-                listItems: k.route({
-                    method: 'GET',
-                    path: '/items',
-                    query: z.object({
-                        page: z.number(),
-                        from: z.date(),
-                        cursor: z.bigint(),
-                        anything: z.any(),
-                        whatever: z.unknown(),
-                    }),
-                    responses: {
-                        200: z.object({
-                            ok: z.boolean(),
+            configOf(
+                k.routes.users({
+                    listItems: k.route({
+                        method: 'GET',
+                        path: '/items',
+                        query: z.object({
+                            page: z.number(),
+                            from: z.date(),
+                            cursor: z.bigint(),
+                            anything: z.any(),
+                            whatever: z.unknown(),
                         }),
-                    },
-                }),
-            })
+                        responses: {
+                            200: z.object({
+                                ok: z.boolean(),
+                            }),
+                        },
+                    }),
+                })
+            )
         ).not.toThrow();
     });
 });
 
-describe('k.routes pathParams/path agreement', () => {
+describe('defineConfig: pathParams/path agreement', () => {
     it('throws when pathParams declares a key the path does not have', () => {
         expect(() =>
-            k.routes.users({
-                // @ts-expect-error intentional, asserts the mismatched key is refused
-                getPlace: k.route({
-                    method: 'GET',
-                    path: '/places/:plackeId',
+            configOf(
+                k.routes.users({
                     // @ts-expect-error intentional, asserts the mismatched key is refused
-                    pathParams: z.object({
-                        placeId: z.uuid(),
-                    }),
-                    responses: {
-                        200: z.object({
-                            id: z.string(),
-                        }),
-                    },
-                }),
-            })
-        ).toThrowError(
-            'Route "getPlace" has pathParams that do not match its path "/places/:plackeId": declared in pathParams but not in the path: placeId; in the path but not declared in pathParams: plackeId.'
-        );
-    });
-
-    it('throws when the path has a placeholder pathParams omits', () => {
-        expect(() =>
-            k.routes.users({
-                // @ts-expect-error intentional, asserts k.routes throws on a missing key
-                getVisit: k.route({
-                    method: 'GET',
-                    path: '/places/:placeId/visits/:visitId',
-                    // @ts-expect-error intentional, asserts k.routes throws on a missing key
-                    pathParams: z.object({
-                        placeId: z.uuid(),
-                    }),
-                    responses: {
-                        200: z.object({
-                            id: z.string(),
-                        }),
-                    },
-                }),
-            })
-        ).toThrowError('in the path but not declared in pathParams: visitId.');
-    });
-
-    it('throws for a mismatch on a nested route', () => {
-        expect(() =>
-            k.routes.users({
-                management: {
-                    // @ts-expect-error intentional, asserts k.routes throws on a mismatched key
                     getPlace: k.route({
                         method: 'GET',
-                        path: '/places/:placeId',
-                        // @ts-expect-error intentional, asserts k.routes throws on a mismatched key
+                        path: '/places/:plackeId',
+                        // @ts-expect-error intentional, asserts the mismatched key is refused
                         pathParams: z.object({
-                            place: z.uuid(),
+                            placeId: z.uuid(),
                         }),
                         responses: {
                             200: z.object({
@@ -428,73 +423,170 @@ describe('k.routes pathParams/path agreement', () => {
                             }),
                         },
                     }),
-                },
-            })
+                })
+            )
+        ).toThrowError(
+            'Route "getPlace" has pathParams that do not match its path "/places/:plackeId": declared in pathParams but not in the path: placeId; in the path but not declared in pathParams: plackeId.'
+        );
+    });
+
+    it('throws when the path has a placeholder pathParams omits', () => {
+        expect(() =>
+            configOf(
+                k.routes.users({
+                    // @ts-expect-error intentional, asserts defineConfig throws on a missing key
+                    getVisit: k.route({
+                        method: 'GET',
+                        path: '/places/:placeId/visits/:visitId',
+                        // @ts-expect-error intentional, asserts defineConfig throws on a missing key
+                        pathParams: z.object({
+                            placeId: z.uuid(),
+                        }),
+                        responses: {
+                            200: z.object({
+                                id: z.string(),
+                            }),
+                        },
+                    }),
+                })
+            )
+        ).toThrowError('in the path but not declared in pathParams: visitId.');
+    });
+
+    it('throws for a mismatch on a nested route', () => {
+        expect(() =>
+            configOf(
+                k.routes.users({
+                    management: {
+                        // @ts-expect-error intentional, asserts defineConfig throws on a mismatched key
+                        getPlace: k.route({
+                            method: 'GET',
+                            path: '/places/:placeId',
+                            // @ts-expect-error intentional, asserts defineConfig throws on a mismatched key
+                            pathParams: z.object({
+                                place: z.uuid(),
+                            }),
+                            responses: {
+                                200: z.object({
+                                    id: z.string(),
+                                }),
+                            },
+                        }),
+                    },
+                })
+            )
         ).toThrowError('Route "management.getPlace" has pathParams that do not match its path "/places/:placeId"');
     });
 
     it('accepts pathParams whose keys match the path', () => {
         expect(() =>
-            k.routes.users({
-                getVisit: k.route({
-                    method: 'GET',
-                    path: '/places/:placeId/visits/:visitId',
-                    pathParams: z.object({
-                        placeId: z.uuid(),
-                        visitId: z.uuid(),
-                    }),
-                    responses: {
-                        200: z.object({
-                            id: z.string(),
+            configOf(
+                k.routes.users({
+                    getVisit: k.route({
+                        method: 'GET',
+                        path: '/places/:placeId/visits/:visitId',
+                        pathParams: z.object({
+                            placeId: z.uuid(),
+                            visitId: z.uuid(),
                         }),
-                    },
-                }),
-            })
+                        responses: {
+                            200: z.object({
+                                id: z.string(),
+                            }),
+                        },
+                    }),
+                })
+            )
         ).not.toThrow();
     });
 
     it('accepts a path parameter followed by a literal in the same segment', () => {
         expect(() =>
-            k.routes.users({
-                getReport: k.route({
-                    method: 'GET',
-                    path: '/reports/:reportId.pdf',
-                    pathParams: z.object({
-                        reportId: z.uuid(),
-                    }),
-                    responses: {
-                        200: z.object({
-                            id: z.string(),
+            configOf(
+                k.routes.users({
+                    getReport: k.route({
+                        method: 'GET',
+                        path: '/reports/:reportId.pdf',
+                        pathParams: z.object({
+                            reportId: z.uuid(),
                         }),
-                    },
-                }),
-            })
+                        responses: {
+                            200: z.object({
+                                id: z.string(),
+                            }),
+                        },
+                    }),
+                })
+            )
         ).not.toThrow();
     });
 
     it('accepts a route that omits pathParams entirely', () => {
         expect(() =>
-            k.routes.users({
-                getPlace: k.route({
-                    method: 'GET',
-                    path: '/places/:placeId',
-                    responses: {
-                        200: z.object({
-                            id: z.string(),
-                        }),
-                    },
-                }),
-            })
+            configOf(
+                k.routes.users({
+                    getPlace: k.route({
+                        method: 'GET',
+                        path: '/places/:placeId',
+                        responses: {
+                            200: z.object({
+                                id: z.string(),
+                            }),
+                        },
+                    }),
+                })
+            )
         ).not.toThrow();
     });
 
     it('leaves a pathParams schema without a known key set alone', () => {
         expect(() =>
+            configOf(
+                k.routes.users({
+                    getPlace: k.route({
+                        method: 'GET',
+                        path: '/places/:placeId',
+                        pathParams: z.record(z.string(), z.string()),
+                        responses: {
+                            200: z.object({
+                                id: z.string(),
+                            }),
+                        },
+                    }),
+                })
+            )
+        ).not.toThrow();
+    });
+});
+
+describe('defineConfig: fields a request cannot carry', () => {
+    const listNotesWith = (field: z.ZodType) => () =>
+        configOf(
             k.routes.users({
-                getPlace: k.route({
+                listNotes: k.route({
                     method: 'GET',
-                    path: '/places/:placeId',
-                    pathParams: z.record(z.string(), z.string()),
+                    path: '/notes',
+                    query: z.object({
+                        filter: field,
+                    }),
+                    responses: {
+                        200: z.object({
+                            total: z.number(),
+                        }),
+                    },
+                }),
+            })
+        );
+
+    const getNoteWith = (header: z.ZodType) => () =>
+        configOf(
+            k.routes.users({
+                getNote: k.route({
+                    method: 'GET',
+                    path: '/note',
+                    headers: z.object({
+                        'x-workspace': header,
+                    }),
                     responses: {
                         200: z.object({
                             id: z.string(),
@@ -502,60 +594,27 @@ describe('k.routes pathParams/path agreement', () => {
                     },
                 }),
             })
-        ).not.toThrow();
-    });
-});
-
-describe('k.routes fields a request cannot carry', () => {
-    const listNotesWith = (field: z.ZodType) => () =>
-        k.routes.users({
-            listNotes: k.route({
-                method: 'GET',
-                path: '/notes',
-                query: z.object({
-                    filter: field,
-                }),
-                responses: {
-                    200: z.object({
-                        total: z.number(),
-                    }),
-                },
-            }),
-        });
-
-    const getNoteWith = (header: z.ZodType) => () =>
-        k.routes.users({
-            getNote: k.route({
-                method: 'GET',
-                path: '/note',
-                headers: z.object({
-                    'x-workspace': header,
-                }),
-                responses: {
-                    200: z.object({
-                        id: z.string(),
-                    }),
-                },
-            }),
-        });
+        );
 
     const uploadAvatarWith = (contentType: 'multipart/form-data' | 'application/x-www-form-urlencoded', field: z.ZodType) => () =>
-        k.routes.users({
-            uploadAvatar: k.route({
-                method: 'POST',
-                path: '/avatar',
-                contentType,
-                body: z.object({
-                    userId: z.string(),
-                    file: field,
-                }),
-                responses: {
-                    200: z.object({
-                        size: z.number(),
+        configOf(
+            k.routes.users({
+                uploadAvatar: k.route({
+                    method: 'POST',
+                    path: '/avatar',
+                    contentType,
+                    body: z.object({
+                        userId: z.string(),
+                        file: field,
                     }),
-                },
-            }),
-        });
+                    responses: {
+                        200: z.object({
+                            size: z.number(),
+                        }),
+                    },
+                }),
+            })
+        );
 
     it('throws for a file in a query', () => {
         expect(listNotesWith(FileSchema)).toThrowError(
@@ -680,42 +739,46 @@ describe('k.routes fields a request cannot carry', () => {
 
     it('leaves a JSON body to carry any shape', () => {
         expect(() =>
-            k.routes.users({
-                createNote: k.route({
-                    method: 'POST',
-                    path: '/notes',
-                    body: z.object({
-                        filter: z.object({
-                            status: z.string(),
+            configOf(
+                k.routes.users({
+                    createNote: k.route({
+                        method: 'POST',
+                        path: '/notes',
+                        body: z.object({
+                            filter: z.object({
+                                status: z.string(),
+                            }),
                         }),
+                        responses: {
+                            201: z.object({
+                                id: z.string(),
+                            }),
+                        },
+                    }),
+                })
+            )
+        ).not.toThrow();
+    });
+});
+
+describe('defineConfig: structured path params', () => {
+    const routeWith = (schema: z.ZodType) => () =>
+        configOf(
+            k.routes.users({
+                getPlace: k.route({
+                    method: 'GET',
+                    path: '/places/:value',
+                    pathParams: z.object({
+                        value: schema,
                     }),
                     responses: {
-                        201: z.object({
+                        200: z.object({
                             id: z.string(),
                         }),
                     },
                 }),
             })
-        ).not.toThrow();
-    });
-});
-
-describe('k.routes structured path params', () => {
-    const routeWith = (schema: z.ZodType) => () =>
-        k.routes.users({
-            getPlace: k.route({
-                method: 'GET',
-                path: '/places/:value',
-                pathParams: z.object({
-                    value: schema,
-                }),
-                responses: {
-                    200: z.object({
-                        id: z.string(),
-                    }),
-                },
-            }),
-        });
+        );
 
     it('throws for every structured schema kind, naming the parameter and pointing at query', () => {
         expect(routeWith(z.object({ city: z.string() }))).toThrowError(
@@ -760,19 +823,34 @@ describe('k.routes structured path params', () => {
 
     it('leaves an array in query alone', () => {
         expect(() =>
-            k.routes.users({
-                listPlaces: k.route({
-                    method: 'GET',
-                    path: '/places',
-                    query: z.object({
-                        ids: z.array(z.string()),
-                    }),
-                    responses: {
-                        200: z.object({
-                            id: z.string(),
+            configOf(
+                k.routes.users({
+                    listPlaces: k.route({
+                        method: 'GET',
+                        path: '/places',
+                        query: z.object({
+                            ids: z.array(z.string()),
                         }),
-                    },
-                }),
+                        responses: {
+                            200: z.object({
+                                id: z.string(),
+                            }),
+                        },
+                    }),
+                })
+            )
+        ).not.toThrow();
+    });
+});
+
+describe('defineConfig: route trees in files that import each other', () => {
+    it('checks the routes once every module has loaded', async () => {
+        // The users file loads first and pulls in the tasks file, whose schema reaches back for UserSchema.
+        const { userRoutes } = await import('./import-cycle-users.fixture.js');
+        const { taskRoutes } = await import('./import-cycle-tasks.fixture.js');
+        expect(() =>
+            defineConfig({
+                routes: [taskRoutes, userRoutes],
             })
         ).not.toThrow();
     });

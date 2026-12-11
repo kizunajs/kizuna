@@ -550,6 +550,15 @@ describe('tools.definitions', () => {
                     };
                 }),
         });
+        // Folds the tools into the probe's stream.
+        defineConfig({
+            auth: {
+                identities: {
+                    user,
+                },
+            },
+            routes: [toolRoutes, probe],
+        });
         const adapter = defineAdapter<null, void, Record<string, never>>({
             buildHandlerContext: () => ({}),
             respond: () => undefined,
