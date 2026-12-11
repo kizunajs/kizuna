@@ -2628,6 +2628,74 @@ routes:
     responses:
       "204":
         kind: void
+  photos.addPhotos:
+    method: POST
+    path: /photos
+    statuses:
+      - 201
+    deprecated: false
+    body:
+      kind: object
+      fields:
+        ownerId:
+          optional: false
+          schema:
+            kind: string
+        visibility:
+          optional: false
+          schema:
+            kind: enum
+            values:
+              - everyone
+              - only-me
+        tags:
+          optional: false
+          schema:
+            kind: array
+            element:
+              kind: string
+        photos:
+          optional: false
+          schema:
+            kind: array
+            element:
+              kind: custom
+    responses:
+      "201":
+        kind: object
+        fields:
+          ownerId:
+            optional: false
+            schema:
+              kind: string
+          visibility:
+            optional: false
+            schema:
+              kind: enum
+              values:
+                - everyone
+                - only-me
+          tags:
+            optional: false
+            schema:
+              kind: array
+              element:
+                kind: string
+          photos:
+            optional: false
+            schema:
+              kind: array
+              element:
+                kind: object
+                fields:
+                  name:
+                    optional: false
+                    schema:
+                      kind: string
+                  size:
+                    optional: false
+                    schema:
+                      kind: number
   mcp.endpoint:
     method: POST
     path: /mcp

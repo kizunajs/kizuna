@@ -429,6 +429,7 @@ const mapUnbrandedType = (schema: z.core.$ZodType, registry: TypeRegistry, hint:
             return {
                 expression: `List<${unwrapOptionalWrappers(element).nullable ? `${elementType}?` : elementType}>`,
                 optional: false,
+                isFile: elementResult.isFile,
             };
         }
         case 'object': {

@@ -1295,7 +1295,64 @@ describe('Swift generator: nullable', () => {
         );
         expect(output).toContain('multipart.appendFile(name: "file", file: body.file)');
         expect(output).toContain('if let value = body.caption {');
-        expect(output).toContain('multipart.appendField(name: "caption", value: String(describing: value))');
+        expect(output).toContain('multipart.appendField(name: "caption", value: value)');
+    });
+
+    it('sends each item of a form list as a part of its own', () => {
+        const output = generateSwiftClient(
+            defineConfig({
+                ...config,
+                routes: [
+                    k.routes({
+                        addPhotos: k.route({
+                            method: 'POST',
+                            path: '/photos',
+                            contentType: 'multipart/form-data',
+                            body: z.object({
+                                tags: z.array(z.string()),
+                                photos: z.array(FileSchema),
+                                drafts: z.array(FileSchema).optional(),
+                            }),
+                            responses: {
+                                204: z.void(),
+                            },
+                        }),
+                    }),
+                ],
+            }).api,
+            baseConfig
+        );
+        expect(output).toContain('multipart.appendField(name: "tags", value: body.tags)');
+        expect(output).toContain('for text in Kizuna.stringifyQueryValue(value) {');
+        expect(output).toContain('for file in body.photos {');
+        expect(output).toContain('multipart.appendFile(name: "photos", file: file)');
+        expect(output).toContain('for file in value {');
+        expect(output).toContain('multipart.appendFile(name: "drafts", file: file)');
+    });
+
+    it('leaves Codable off a body whose only files are in a list', () => {
+        const output = generateSwiftClient(
+            defineConfig({
+                ...config,
+                routes: [
+                    k.routes({
+                        addPhotos: k.route({
+                            method: 'POST',
+                            path: '/photos',
+                            contentType: 'multipart/form-data',
+                            body: z.object({
+                                photos: z.array(FileSchema),
+                            }),
+                            responses: {
+                                204: z.void(),
+                            },
+                        }),
+                    }),
+                ],
+            }).api,
+            baseConfig
+        );
+        expect(output).toContain('public struct Input: Sendable, Equatable {');
     });
 });
 

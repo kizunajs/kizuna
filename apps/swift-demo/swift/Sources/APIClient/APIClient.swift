@@ -543,6 +543,11 @@ public enum API {
         }
     }
 
+    public enum PhotoVisibility: String, Codable, Sendable {
+        case everyone = "everyone"
+        case onlyMe = "only-me"
+    }
+
     public struct UserId: RawRepresentable, Codable, Hashable, Sendable {
         public let rawValue: String
 
@@ -755,6 +760,10 @@ public final class APIClient: Sendable {
 
     public var newsletter: APINewsletterClient {
         APINewsletterClient(client: self)
+    }
+
+    public var photos: APIPhotosClient {
+        APIPhotosClient(client: self)
     }
 
     public enum UsersListUsers {
@@ -3834,6 +3843,111 @@ public final class APIClient: Sendable {
             }
         }
     }
+
+    public enum PhotosAddPhotos {
+
+        public struct Input: Sendable, Equatable {
+            public let ownerId: API.UserId
+            public let visibility: API.PhotoVisibility
+            public let tags: [String]
+            public let photos: [APIClient.MultipartFile]
+
+            public init(
+                ownerId: API.UserId,
+                visibility: API.PhotoVisibility,
+                tags: [String],
+                photos: [APIClient.MultipartFile]
+            ) {
+                self.ownerId = ownerId
+                self.visibility = visibility
+                self.tags = tags
+                self.photos = photos
+            }
+        }
+
+        public struct Response201: Codable, Sendable, Equatable {
+            public let ownerId: API.UserId
+            public let visibility: API.PhotoVisibility
+            public let tags: [String]
+            public let photos: [Response201PhotosItem]
+
+            public init(
+                ownerId: API.UserId,
+                visibility: API.PhotoVisibility,
+                tags: [String],
+                photos: [Response201PhotosItem]
+            ) {
+                self.ownerId = ownerId
+                self.visibility = visibility
+                self.tags = tags
+                self.photos = photos
+            }
+        }
+
+        public struct Response201PhotosItem: Codable, Sendable, Equatable {
+            public let name: String
+            public let size: Int
+
+            public init(
+                name: String,
+                size: Int
+            ) {
+                self.name = name
+                self.size = size
+            }
+        }
+
+        public struct Body: Sendable {
+            public let ownerId: API.UserId
+            public let visibility: API.PhotoVisibility
+            public let tags: [String]
+            public let photos: [APIClient.MultipartFile]
+
+            public init(
+                ownerId: API.UserId,
+                visibility: API.PhotoVisibility,
+                tags: [String],
+                photos: [APIClient.MultipartFile]
+            ) {
+                self.ownerId = ownerId
+                self.visibility = visibility
+                self.tags = tags
+                self.photos = photos
+            }
+
+            public static func body(
+                ownerId: API.UserId,
+                visibility: API.PhotoVisibility,
+                tags: [String],
+                photos: [APIClient.MultipartFile]
+            ) -> Self {
+                .init(ownerId: ownerId, visibility: visibility, tags: tags, photos: photos)
+            }
+        }
+
+        public struct Result: Sendable {
+            public let body: Response201
+
+            public init(body: Response201) {
+                self.body = body
+            }
+        }
+
+        public enum Failure: Swift.Error, Sendable, KizunaDecodableFailure {
+            case requestFailed(Swift.Error)
+            case invalidRequest
+            case cancelled
+            case invalidResponse
+            case decoding(Swift.Error, statusCode: Int, data: Foundation.Data)
+            case unexpectedStatus(Int, Foundation.Data)
+            case badRequest(APIClient.ValidationError)
+
+            public var isCancelled: Bool {
+                if case .cancelled = self { return true }
+                return false
+            }
+        }
+    }
 }
 
 public struct APIUsersClient: Sendable {
@@ -4136,7 +4250,7 @@ public struct APIUsersClient: Sendable {
         for (name, value) in client.requestContextHeaders { request.setValue(value, forHTTPHeaderField: name) }
         var multipart = Kizuna.MultipartBuilder()
         multipart.appendFile(name: "file", file: body.file)
-        multipart.appendField(name: "userId", value: String(describing: body.userId))
+        multipart.appendField(name: "userId", value: body.userId)
         request.httpBody = multipart.finalize()
         request.setValue(multipart.contentType, forHTTPHeaderField: "Content-Type")
         let (data, statusCode, _) = try await Kizuna.send(&request, session: client.session, retry: client.retry, requestMiddleware: client.requestMiddleware, responseMiddleware: client.responseMiddleware, failure: APIClient.UsersUploadAvatar.Failure.self)
@@ -4980,6 +5094,43 @@ public struct APINewsletterClient: Sendable {
     }
 }
 
+public struct APIPhotosClient: Sendable {
+    private let client: APIClient
+
+    init(client: APIClient) {
+        self.client = client
+    }
+
+    /// Add photos, answered with what the server received
+    public func addPhotos(_ body: APIClient.PhotosAddPhotos.Body) async throws(APIClient.PhotosAddPhotos.Failure) -> APIClient.PhotosAddPhotos.Result {
+        let path = "/photos"
+        let url = try Kizuna.makeURL(baseURL: client.baseURL, path: path, queryItems: [], failure: APIClient.PhotosAddPhotos.Failure.self)
+        var request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: client.timeout)
+        request.httpMethod = "POST"
+        for (name, value) in client.requestContextHeaders { request.setValue(value, forHTTPHeaderField: name) }
+        var multipart = Kizuna.MultipartBuilder()
+        multipart.appendField(name: "ownerId", value: body.ownerId)
+        multipart.appendField(name: "visibility", value: body.visibility)
+        multipart.appendField(name: "tags", value: body.tags)
+        for file in body.photos {
+            multipart.appendFile(name: "photos", file: file)
+        }
+        request.httpBody = multipart.finalize()
+        request.setValue(multipart.contentType, forHTTPHeaderField: "Content-Type")
+        let (data, statusCode, _) = try await Kizuna.send(&request, session: client.session, retry: client.retry, requestMiddleware: client.requestMiddleware, responseMiddleware: client.responseMiddleware, failure: APIClient.PhotosAddPhotos.Failure.self)
+        switch statusCode {
+        case 201:
+            let body = try Kizuna.decode(APIClient.PhotosAddPhotos.Response201.self, from: data, using: client.decoder, statusCode: statusCode, failure: APIClient.PhotosAddPhotos.Failure.self)
+            return APIClient.PhotosAddPhotos.Result(body: body)
+        case 400:
+            let payload = try Kizuna.decode(APIClient.ValidationError.self, from: data, using: client.decoder, statusCode: statusCode, failure: APIClient.PhotosAddPhotos.Failure.self)
+            throw APIClient.PhotosAddPhotos.Failure.badRequest(payload)
+        default:
+            throw APIClient.PhotosAddPhotos.Failure.unexpectedStatus(statusCode, data)
+        }
+    }
+}
+
 public protocol KizunaFailure: Swift.Error {
     static func requestFailed(_ error: Swift.Error) -> Self
     static var invalidRequest: Self { get }
@@ -5372,11 +5523,13 @@ private enum Kizuna {
             self.boundary = boundary
         }
 
-        mutating func appendField(name: String, value: String) {
-            data.append("--\(boundary)\r\n".data(using: .utf8)!)
-            data.append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".data(using: .utf8)!)
-            data.append(value.data(using: .utf8)!)
-            data.append("\r\n".data(using: .utf8)!)
+        mutating func appendField<Value>(name: String, value: Value) {
+            for text in Kizuna.stringifyQueryValue(value) {
+                data.append("--\(boundary)\r\n".data(using: .utf8)!)
+                data.append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".data(using: .utf8)!)
+                data.append(text.data(using: .utf8)!)
+                data.append("\r\n".data(using: .utf8)!)
+            }
         }
 
         mutating func appendFile(name: String, file: APIClient.MultipartFile) {

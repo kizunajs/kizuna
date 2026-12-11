@@ -530,6 +530,40 @@ final class APIClientTests: XCTestCase {
         }
     }
 
+    func testAddPhotosSendsEachListItem() async throws {
+        let result = try await client.photos.addPhotos(
+            .body(
+                ownerId: API.UserId("1"),
+                visibility: .onlyMe,
+                tags: ["work", "urgent"],
+                photos: [
+                    APIClient.MultipartFile(data: Data("beach".utf8), filename: "beach.png", mimeType: "image/png"),
+                    APIClient.MultipartFile(data: Data("sunset".utf8), filename: "sunset.png", mimeType: "image/png"),
+                ]
+            )
+        )
+        XCTAssertEqual(result.body.ownerId, API.UserId("1"))
+        XCTAssertEqual(result.body.visibility, .onlyMe)
+        XCTAssertEqual(result.body.tags, ["work", "urgent"])
+        XCTAssertEqual(result.body.photos.map(\.name), ["beach.png", "sunset.png"])
+        XCTAssertEqual(result.body.photos.map(\.size), [5, 6])
+    }
+
+    func testAddPhotosSendsAListOfOne() async throws {
+        let result = try await client.photos.addPhotos(
+            .body(
+                ownerId: API.UserId("1"),
+                visibility: .everyone,
+                tags: ["work"],
+                photos: [
+                    APIClient.MultipartFile(data: Data("beach".utf8), filename: "beach.png", mimeType: "image/png"),
+                ]
+            )
+        )
+        XCTAssertEqual(result.body.tags, ["work"])
+        XCTAssertEqual(result.body.photos.map(\.name), ["beach.png"])
+    }
+
     func testAssistantReplyStreamsEvents() async throws {
         let result = try await client.assistant.reply(.body(prompt: "hello there"))
         var text = ""

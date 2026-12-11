@@ -1862,11 +1862,13 @@ const emitKizunaNamespace = (
                     writer.line('self.boundary = boundary');
                 });
                 writer.blank();
-                writer.block('mutating func appendField(name: String, value: String)', () => {
-                    writer.line('data.append("--\\(boundary)\\r\\n".data(using: .utf8)!)');
-                    writer.line('data.append("Content-Disposition: form-data; name=\\"\\(name)\\"\\r\\n\\r\\n".data(using: .utf8)!)');
-                    writer.line('data.append(value.data(using: .utf8)!)');
-                    writer.line('data.append("\\r\\n".data(using: .utf8)!)');
+                writer.block('mutating func appendField<Value>(name: String, value: Value)', () => {
+                    writer.block('for text in Kizuna.stringifyQueryValue(value)', () => {
+                        writer.line('data.append("--\\(boundary)\\r\\n".data(using: .utf8)!)');
+                        writer.line('data.append("Content-Disposition: form-data; name=\\"\\(name)\\"\\r\\n\\r\\n".data(using: .utf8)!)');
+                        writer.line('data.append(text.data(using: .utf8)!)');
+                        writer.line('data.append("\\r\\n".data(using: .utf8)!)');
+                    });
                 });
                 writer.blank();
                 writer.block(`mutating func appendFile(name: String, file: ${options.clientName}.MultipartFile)`, () => {
@@ -2330,10 +2332,14 @@ const emitBodyEncoding = (writer: SwiftWriter, method: RouteMethod, context: Emi
             const flattenedField = body.flattened.find((candidate) => candidate.name === field.name);
             const isFile = field.isFile || flattenedField?.isFile === true;
             const append = (accessor: string): void => {
-                if (isFile) {
-                    writer.line(`multipart.appendFile(name: ${stringLiteral(field.wireName)}, file: ${accessor})`);
+                if (!isFile) {
+                    writer.line(`multipart.appendField(name: ${stringLiteral(field.wireName)}, value: ${accessor})`);
+                } else if (flattenedField?.type.startsWith('[')) {
+                    writer.block(`for file in ${accessor}`, () => {
+                        writer.line(`multipart.appendFile(name: ${stringLiteral(field.wireName)}, file: file)`);
+                    });
                 } else {
-                    writer.line(`multipart.appendField(name: ${stringLiteral(field.wireName)}, value: String(describing: ${accessor}))`);
+                    writer.line(`multipart.appendFile(name: ${stringLiteral(field.wireName)}, file: ${accessor})`);
                 }
             };
             if (flattenedField?.optional === true) {

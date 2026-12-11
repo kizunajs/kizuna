@@ -82,6 +82,8 @@ export namespace API {
      */
     export type Permission = "workspace:read" | "workspace:delete" | "workspace:transfer" | "invite:send" | "invite:cancel";
 
+    export type PhotoVisibility = "everyone" | "only-me";
+
     /**
      * RFC 9457 Problem Details error response.
      */
@@ -893,6 +895,27 @@ export namespace API {
             | { status: 204; body: undefined; headers: Record<string, string> }
             | { status: 400; body: ValidationError; headers: Record<string, string> };
     }
+
+    export namespace PhotosAddPhotos {
+        export type Body = {
+            ownerId: UserId;
+            visibility: PhotoVisibility;
+            tags: Array<string>;
+            photos: Array<File | Blob>;
+        };
+
+        export type Result =
+            | { status: 201; body: {
+                ownerId: UserId;
+                visibility: PhotoVisibility;
+                tags: Array<string>;
+                photos: Array<{
+                    name: string;
+                    size: number;
+                }>;
+            }; headers: Record<string, string> }
+            | { status: 400; body: ValidationError; headers: Record<string, string> };
+    }
 }
 
 export interface Client {
@@ -1541,6 +1564,30 @@ export interface Client {
             fetchOptions?: RequestInit;
         }, API.NewsletterSubscribe.Result>;
     };
+    photos: {
+        /**
+         * Add photos, answered with what the server received
+         *
+         * @example
+         * const result = await client.photos.addPhotos({
+         *     body: {
+         *         ownerId: '1',
+         *         visibility: 'everyone',
+         *         tags: [
+         *             'string',
+         *         ],
+         *         photos: [
+         *             new File([], 'upload.txt'),
+         *         ],
+         *     },
+         * });
+         */
+        addPhotos: ClientMethod<'POST', false, {
+            body: API.PhotosAddPhotos.Body;
+            headers?: Record<string, string>;
+            fetchOptions?: RequestInit;
+        }, API.PhotosAddPhotos.Result>;
+    };
 }
 
 /**
@@ -1971,6 +2018,17 @@ const routes: GeneratedRoutes = {
             path: '/newsletter/subscribers',
             responses: {
                 204: {},
+                400: {},
+            },
+        },
+    },
+    photos: {
+        addPhotos: {
+            method: 'POST',
+            path: '/photos',
+            contentType: 'multipart/form-data',
+            responses: {
+                201: {},
                 400: {},
             },
         },

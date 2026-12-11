@@ -9,4 +9,5 @@ export const groups = k.groups({
     diagnostics: 'Diagnostics',
     contact: 'Contact',
     newsletter: 'Newsletter',
+    photos: 'Photos',
 });
