@@ -73,6 +73,7 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(result.body.id, API.UserId("1"))
         XCTAssertEqual(result.body.name, "Ada Lovelace")
         XCTAssertEqual(result.body.email, "ada@example.com")
+        XCTAssertEqual(result.headers.xRequestId, "test-1")
     }
 
     func testTypedPathParamIsSentOnTheWire() async throws {
@@ -223,6 +224,7 @@ final class APIClientTests: XCTestCase {
             .query(q: "ada", limit: 5, cursor: 0)
         )
         XCTAssertGreaterThanOrEqual(response.body.users.count, 0)
+        XCTAssertGreaterThanOrEqual(response.headers.xTotalCount, 1)
     }
 
     func testSendNotificationEmail() async throws {

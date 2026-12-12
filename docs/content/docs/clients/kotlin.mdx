@@ -318,7 +318,7 @@ val client = APIClient(
 
 Success returns a `Result` with the decoded `body` (and `headers` when the route declares them). Routes with multiple success codes give you a sealed `Success` to `when` over; void routes return `Unit`.
 
-Errors **throw** a sealed `Failure` with one named subtype per declared status (`NotFound`, `BadRequest`, …) carrying its typed `body`, plus `Unexpected(statusCode, data)` for undeclared statuses and `Decoding(cause, statusCode, data)` for bodies that don't parse. Catch one subtype, or `when` over the sealed class, and the compiler lists every case:
+Errors **throw** a sealed `Failure` with one named subtype per declared status (`NotFound`, `BadRequest`, …) carrying its typed `body`, plus `Unexpected(statusCode, data)` for undeclared statuses and `Decoding(cause, statusCode, data)` for a body or response header that doesn't parse. Catch one subtype, or `when` over the sealed class, and the compiler lists every case:
 
 ```kotlin title="UserService.kt"
 try {

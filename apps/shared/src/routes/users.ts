@@ -270,15 +270,20 @@ export const usersRoutes = k.routes.users({
                 cursor: z.number().int().min(0),
             }),
             responses: {
-                200: z.object({
-                    users: z.array(UserSchema),
-                    nextCursor: z.number().nullable(),
-                }),
+                200: {
+                    body: z.object({
+                        users: z.array(UserSchema),
+                        nextCursor: z.number().nullable(),
+                    }),
+                    headers: z.object({
+                        'x-total-count': z.int(),
+                    }),
+                },
             },
-            summary: 'Search users, required coerced limit and cursor',
+            summary: 'Search users, required coerced limit and cursor, and the match count in a number response header',
         })
         .handler(async ({ query }) => {
-            const { users, nextCursor } = await db.users.search(query.q, {
+            const { users, nextCursor, total } = await db.users.search(query.q, {
                 cursor: query.cursor,
                 limit: query.limit,
             });
@@ -287,6 +292,9 @@ export const usersRoutes = k.routes.users({
                 body: {
                     users,
                     nextCursor,
+                },
+                headers: {
+                    'x-total-count': String(total),
                 },
             };
         }),
@@ -303,7 +311,7 @@ export const usersRoutes = k.routes.users({
                 200: {
                     body: UserSchema,
                     headers: z.object({
-                        'x-request-id': z.string().optional(),
+                        'x-request-id': z.string(),
                     }),
                 },
                 404: ProblemDetailsSchema,

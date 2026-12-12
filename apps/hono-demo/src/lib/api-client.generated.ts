@@ -280,7 +280,9 @@ export namespace API {
             | { status: 200; body: {
                 users: Array<User>;
                 nextCursor: number | null;
-            }; headers: Record<string, string> }
+            }; headers: {
+                "x-total-count": number;
+            } }
             | { status: 400; body: ValidationError; headers: Record<string, string> };
     }
 
@@ -295,7 +297,7 @@ export namespace API {
 
         export type Result =
             | { status: 200; body: User; headers: {
-                "x-request-id"?: string;
+                "x-request-id": string;
             } }
             | { status: 404; body: ProblemDetails; headers: Record<string, string> }
             | { status: 400; body: ValidationError; headers: Record<string, string> };
@@ -928,7 +930,7 @@ export interface Client {
             fetchOptions?: RequestInit;
         }, API.UsersLastSessionEvent.Result>;
         /**
-         * Search users, required coerced limit and cursor
+         * Search users, required coerced limit and cursor, and the match count in a number response header
          *
          * @example
          * const result = await client.users.searchUsers({

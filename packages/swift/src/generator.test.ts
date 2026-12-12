@@ -734,8 +734,81 @@ describe('Swift generator: responseHeaders', () => {
         }).api;
         const output = generateSwiftClient(contract, baseConfig);
         expect(output).toContain('let (data, statusCode, httpResponse) = try await Kizuna.send(&request');
-        expect(output).toContain('httpResponse.value(forHTTPHeaderField: "x-request-id")');
+        expect(output).toContain(
+            'let xRequestId = try Kizuna.header(String.self, named: "x-request-id", isString: true, in: httpResponse, using: decoder, data: data, failure: TestAPIClient.GetUser.Failure.self)'
+        );
         expect(output).toContain('return TestAPIClient.GetUser.Result(body: body, headers: .init(xRequestId: xRequestId))');
+    });
+
+    it('reads a required header and a number header as their declared types', () => {
+        const contractRoutes = k.routes({
+            searchUsers: k.route({
+                method: 'GET',
+                path: '/users/search',
+                responses: {
+                    200: {
+                        body: z.object({
+                            ids: z.array(z.string()),
+                        }),
+                        headers: z.object({
+                            'x-request-id': z.string(),
+                            'x-total-count': z.int(),
+                        }),
+                    },
+                },
+            }),
+        });
+
+        const contract = defineConfig({
+            ...config,
+            routes: [contractRoutes],
+        }).api;
+        const output = generateSwiftClient(contract, baseConfig);
+        expect(output).toContain('public let xRequestId: String');
+        expect(output).toContain('public let xTotalCount: Int');
+        expect(output).toContain(
+            'let xRequestId = try Kizuna.requiredHeader(String.self, named: "x-request-id", isString: true, in: httpResponse, using: decoder, data: data, failure: TestAPIClient.SearchUsers.Failure.self)'
+        );
+        expect(output).toContain(
+            'let xTotalCount = try Kizuna.requiredHeader(Int.self, named: "x-total-count", isString: false, in: httpResponse, using: decoder, data: data, failure: TestAPIClient.SearchUsers.Failure.self)'
+        );
+    });
+
+    it('passes nil for a header a status leaves out', () => {
+        const contractRoutes = k.routes({
+            createTask: k.route({
+                method: 'POST',
+                path: '/tasks',
+                responses: {
+                    200: {
+                        body: z.object({
+                            id: z.string(),
+                        }),
+                        headers: z.object({
+                            'x-request-id': z.string(),
+                        }),
+                    },
+                    201: {
+                        body: z.object({
+                            id: z.string(),
+                        }),
+                        headers: z.object({
+                            location: z.string(),
+                        }),
+                    },
+                },
+            }),
+        });
+
+        const contract = defineConfig({
+            ...config,
+            routes: [contractRoutes],
+        }).api;
+        const output = generateSwiftClient(contract, baseConfig);
+        expect(output).toContain('public let xRequestId: String?');
+        expect(output).toContain('public let location: String?');
+        expect(output).toContain('headers: .init(xRequestId: xRequestId, location: nil)');
+        expect(output).toContain('headers: .init(xRequestId: nil, location: location)');
     });
 
     it('routes without responseHeaders emit Result with body only: no headers property', () => {

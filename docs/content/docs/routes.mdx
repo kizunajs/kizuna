@@ -614,6 +614,8 @@ responses: {
 },
 ```
 
+The Swift and Kotlin clients read each header as the type it declares, so a `z.int()` header arrives as a number. A required header that is missing, or a value that does not parse, fails like a body that does not decode.
+
 To send a response piece by piece, declare `stream` in place of `body`, with the schema of one message, or a record of event name to schema:
 
 ```ts

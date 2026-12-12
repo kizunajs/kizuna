@@ -540,7 +540,13 @@ class APIClient(private val baseUrl: String, requestContext: RequestContext = Re
 
         class AfterQuery internal constructor(override val query: Query) : Args
 
-        data class Result(val body: Response)
+        data class Result(
+            val body: Response,
+            val headers: Headers
+        ) {
+
+            data class Headers(val xTotalCount: Int)
+        }
 
         sealed class Failure(message: String? = null) : Exception(message) {
             data class BadRequest(val body: APIClient.ValidationError) : Failure()
@@ -575,7 +581,7 @@ class APIClient(private val baseUrl: String, requestContext: RequestContext = Re
             val headers: Headers
         ) {
 
-            data class Headers(val xRequestId: String?)
+            data class Headers(val xRequestId: String)
         }
 
         sealed class Failure(message: String? = null) : Exception(message) {
@@ -2276,7 +2282,7 @@ class APIUsersClient(private val client: OkHttpClient, private val baseUrl: Stri
         }
     }
 
-    /** Search users, required coerced limit and cursor */
+    /** Search users, required coerced limit and cursor, and the match count in a number response header */
     @Throws(APIClient.UsersSearchUsers.Failure::class)
     suspend fun searchUsers(build: APIClient.UsersSearchUsers.Scope.() -> APIClient.UsersSearchUsers.Args): APIClient.UsersSearchUsers.Result {
         val args = APIClient.UsersSearchUsers.Scope.build()
@@ -2305,7 +2311,8 @@ class APIUsersClient(private val client: OkHttpClient, private val baseUrl: Stri
                 200 -> {
                     try {
                         val payload = json.decodeFromString<APIClient.UsersSearchUsers.Response>(data.decodeToString())
-                        return@use APIClient.UsersSearchUsers.Result(body = payload)
+                        val xTotalCount = Kizuna.requiredHeader<Int>(json, httpResponse, "x-total-count", isString = false)
+                        return@use APIClient.UsersSearchUsers.Result(body = payload, headers = APIClient.UsersSearchUsers.Result.Headers(xTotalCount = xTotalCount))
                     }
                     catch (error: Exception) { throw APIClient.UsersSearchUsers.Failure.Decoding(error, statusCode, data) }
                 }
@@ -2343,7 +2350,7 @@ class APIUsersClient(private val client: OkHttpClient, private val baseUrl: Stri
                 200 -> {
                     try {
                         val payload = json.decodeFromString<API.User>(data.decodeToString())
-                        val xRequestId = httpResponse.header("x-request-id")
+                        val xRequestId = Kizuna.requiredHeader<String>(json, httpResponse, "x-request-id", isString = true)
                         return@use APIClient.UsersGetUser.Result(body = payload, headers = APIClient.UsersGetUser.Result.Headers(xRequestId = xRequestId))
                     }
                     catch (error: Exception) { throw APIClient.UsersGetUser.Failure.Decoding(error, statusCode, data) }
@@ -4188,6 +4195,15 @@ private object Kizuna {
             is JsonArray -> JsonArray(element.map { sortJsonKeys(it) })
             else -> element
         }
+    }
+
+    inline fun <reified Value> header(json: Json, response: Response, name: String, isString: Boolean): Value? {
+        val text = response.header(name) ?: return null
+        return json.decodeFromJsonElement<Value>(if (isString) JsonPrimitive(text) else json.parseToJsonElement(text))
+    }
+
+    inline fun <reified Value> requiredHeader(json: Json, response: Response, name: String, isString: Boolean): Value {
+        return header<Value>(json, response, name, isString) ?: throw SerializationException("The response has no $name header.")
     }
 
     fun stringifyQueryValue(value: Any): List<String> {
