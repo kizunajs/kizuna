@@ -548,6 +548,50 @@ public enum API {
         case onlyMe = "only-me"
     }
 
+    public struct CoverPhoto: Sendable, Equatable {
+        public let photo: APIClient.MultipartFile
+        public let caption: String
+
+        public init(
+            photo: APIClient.MultipartFile,
+            caption: String
+        ) {
+            self.photo = photo
+            self.caption = caption
+        }
+    }
+
+    public struct Photo: Codable, Sendable, Equatable {
+        public struct SizesValue: Codable, Sendable, Equatable {
+            public let width: Double
+            public let url: String
+
+            public init(
+                width: Double,
+                url: String
+            ) {
+                self.width = width
+                self.url = url
+            }
+        }
+        public let name: String
+        public let caption: String
+        public let sizes: [String: SizesValue]
+        public let details: [String: APIClient.JSONValue]
+
+        public init(
+            name: String,
+            caption: String,
+            sizes: [String: SizesValue],
+            details: [String: APIClient.JSONValue]
+        ) {
+            self.name = name
+            self.caption = caption
+            self.sizes = sizes
+            self.details = details
+        }
+    }
+
     public struct UserId: RawRepresentable, Codable, Hashable, Sendable {
         public let rawValue: String
 
@@ -3948,6 +3992,52 @@ public final class APIClient: Sendable {
             }
         }
     }
+
+    public enum PhotosSetCoverPhoto {
+
+        public struct Body: Sendable {
+            public let photo: APIClient.MultipartFile
+            public let caption: String
+
+            public init(
+                photo: APIClient.MultipartFile,
+                caption: String
+            ) {
+                self.photo = photo
+                self.caption = caption
+            }
+
+            public static func body(
+                photo: APIClient.MultipartFile,
+                caption: String
+            ) -> Self {
+                .init(photo: photo, caption: caption)
+            }
+        }
+
+        public struct Result: Sendable {
+            public let body: API.Photo
+
+            public init(body: API.Photo) {
+                self.body = body
+            }
+        }
+
+        public enum Failure: Swift.Error, Sendable, KizunaDecodableFailure {
+            case requestFailed(Swift.Error)
+            case invalidRequest
+            case cancelled
+            case invalidResponse
+            case decoding(Swift.Error, statusCode: Int, data: Foundation.Data)
+            case unexpectedStatus(Int, Foundation.Data)
+            case badRequest(APIClient.ValidationError)
+
+            public var isCancelled: Bool {
+                if case .cancelled = self { return true }
+                return false
+            }
+        }
+    }
 }
 
 public struct APIUsersClient: Sendable {
@@ -5127,6 +5217,31 @@ public struct APIPhotosClient: Sendable {
             throw APIClient.PhotosAddPhotos.Failure.badRequest(payload)
         default:
             throw APIClient.PhotosAddPhotos.Failure.unexpectedStatus(statusCode, data)
+        }
+    }
+
+    /// Set the cover photo, answered with its sizes and file details
+    public func setCoverPhoto(_ body: APIClient.PhotosSetCoverPhoto.Body) async throws(APIClient.PhotosSetCoverPhoto.Failure) -> APIClient.PhotosSetCoverPhoto.Result {
+        let path = "/photos/cover"
+        let url = try Kizuna.makeURL(baseURL: client.baseURL, path: path, queryItems: [], failure: APIClient.PhotosSetCoverPhoto.Failure.self)
+        var request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: client.timeout)
+        request.httpMethod = "PUT"
+        for (name, value) in client.requestContextHeaders { request.setValue(value, forHTTPHeaderField: name) }
+        var multipart = Kizuna.MultipartBuilder()
+        multipart.appendFile(name: "photo", file: body.photo)
+        multipart.appendField(name: "caption", value: body.caption)
+        request.httpBody = multipart.finalize()
+        request.setValue(multipart.contentType, forHTTPHeaderField: "Content-Type")
+        let (data, statusCode, _) = try await Kizuna.send(&request, session: client.session, retry: client.retry, requestMiddleware: client.requestMiddleware, responseMiddleware: client.responseMiddleware, failure: APIClient.PhotosSetCoverPhoto.Failure.self)
+        switch statusCode {
+        case 200:
+            let body = try Kizuna.decode(API.Photo.self, from: data, using: client.decoder, statusCode: statusCode, failure: APIClient.PhotosSetCoverPhoto.Failure.self)
+            return APIClient.PhotosSetCoverPhoto.Result(body: body)
+        case 400:
+            let payload = try Kizuna.decode(APIClient.ValidationError.self, from: data, using: client.decoder, statusCode: statusCode, failure: APIClient.PhotosSetCoverPhoto.Failure.self)
+            throw APIClient.PhotosSetCoverPhoto.Failure.badRequest(payload)
+        default:
+            throw APIClient.PhotosSetCoverPhoto.Failure.unexpectedStatus(statusCode, data)
         }
     }
 }

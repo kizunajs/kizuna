@@ -3023,3 +3023,93 @@ describe('Swift generator: a model with an id and a file', () => {
         expect(output).toContain('public struct Attachment: Sendable, Equatable, Identifiable');
     });
 });
+
+describe('Swift generator: field types in a model', () => {
+    const TaskSchema = Kizuna.model({
+        title: 'Task',
+        schema: z.object({
+            id: z.string(),
+            payload: z.unknown(),
+            labels: z.record(z.string(), z.unknown()),
+            states: z.record(z.string(), z.enum(['open', 'closed'])),
+        }),
+    });
+    const TaskEventSchema = Kizuna.model({
+        title: 'TaskEvent',
+        schema: z.discriminatedUnion('kind', [
+            z.object({
+                kind: z.literal('moved'),
+                columns: z.record(z.string(), z.enum(['todo', 'done'])),
+            }),
+            z.object({
+                kind: z.literal('tagged'),
+                tags: z.array(
+                    z.object({
+                        name: z.string(),
+                    })
+                ),
+            }),
+        ]),
+    });
+    const AttachmentSchema = Kizuna.model({
+        title: 'Attachment',
+        schema: z.object({
+            file: FileSchema,
+            caption: z.string(),
+        }),
+    });
+    const output = generateSwiftClient(
+        defineConfig({
+            ...config,
+            routes: [
+                k.routes({
+                    getTask: k.route({
+                        method: 'GET',
+                        path: '/tasks',
+                        responses: {
+                            200: TaskSchema,
+                        },
+                    }),
+                    getTaskEvent: k.route({
+                        method: 'GET',
+                        path: '/task-events',
+                        responses: {
+                            200: TaskEventSchema,
+                        },
+                    }),
+                    uploadAttachment: k.route({
+                        method: 'POST',
+                        path: '/attachments',
+                        contentType: 'multipart/form-data',
+                        body: AttachmentSchema,
+                        responses: {
+                            204: z.void(),
+                        },
+                    }),
+                }),
+            ],
+        }).api,
+        baseConfig
+    );
+
+    it('names an unknown value by the client JSONValue', () => {
+        expect(output).toContain('public let payload: TestAPIClient.JSONValue');
+        expect(output).toContain('public let labels: [String: TestAPIClient.JSONValue]');
+    });
+
+    it('names an enum it owns in a dictionary by its short name', () => {
+        expect(output).toContain('public let states: [String: StatesValue]');
+        expect(output).toContain('public enum StatesValue: String, Codable, Sendable');
+    });
+
+    it('names a file by the client MultipartFile', () => {
+        expect(output).toContain(
+            ['    public struct Attachment: Sendable, Equatable {', '        public let file: TestAPIClient.MultipartFile'].join('\n')
+        );
+    });
+
+    it('names the types a union variant owns by their short names', () => {
+        expect(output).toContain('public let columns: [String: ColumnsValue]');
+        expect(output).toContain('public let tags: [TagsItem]');
+    });
+});

@@ -657,6 +657,37 @@ const relativeOwnedPath = (typeName: string, ownedTypeMap: Map<string, string>, 
     return path.startsWith(prefix) ? path.slice(prefix.length) : undefined;
 };
 
+const CLIENT_TYPE_NAMES: ReadonlySet<string> = new Set(['AnyCodable', 'MultipartFile', 'ValidationError', 'ValidationIssue']);
+
+const modelFieldTypeOf = (typeName: string, modelPath: string, context: EmitContext): string => {
+    if (typeName.endsWith('?')) return `${modelFieldTypeOf(typeName.slice(0, -1), modelPath, context)}?`;
+    if (typeName.startsWith('[') && typeName.endsWith(']')) {
+        const inner = typeName.slice(1, -1);
+        const separator = dictionarySeparator(inner);
+        if (separator === -1) return `[${modelFieldTypeOf(inner, modelPath, context)}]`;
+        const key = modelFieldTypeOf(inner.slice(0, separator).trim(), modelPath, context);
+        const value = modelFieldTypeOf(inner.slice(separator + 1).trim(), modelPath, context);
+        return `[${key}: ${value}]`;
+    }
+    const relative = relativeOwnedPath(typeName, context.ownedTypeMap, modelPath);
+    if (relative !== undefined) return relative;
+    const declaredElsewhere =
+        CLIENT_TYPE_NAMES.has(typeName) || context.ownedTypeMap.has(typeName) || context.operationTypeMap.has(typeName);
+    return declaredElsewhere ? resolveType(typeName, undefined, context) : typeName;
+};
+
+const qualifyModelFields = (type: SwiftType, context: EmitContext): SwiftType => {
+    if (type.kind !== 'struct') return type;
+    const modelPath = ownedTypePath(type.name, context.ownedTypeMap);
+    return {
+        ...type,
+        fields: type.fields.map((field) => ({
+            ...field,
+            type: modelFieldTypeOf(field.type, modelPath, context),
+        })),
+    };
+};
+
 const qualifyOwnedVariants = (
     type: Extract<SwiftType, { kind: 'discriminated-enum' }>,
     ownedTypeMap: Map<string, string>,
@@ -757,26 +788,6 @@ const emitStruct = (
         ...(hasStableId(type.fields, context) ? ['Identifiable'] : []),
     ].join(', ');
 
-    const resolveOwnedType = (raw: string): string => {
-        const optional = raw.endsWith('?');
-        const stripped = optional ? raw.slice(0, -1) : raw;
-        const isArray = stripped.startsWith('[') && stripped.endsWith(']');
-        const inner = isArray ? stripped.slice(1, -1) : stripped;
-        if (ownedTypeMap.get(inner) !== lookupName) return raw;
-        const short = shortTypeName(inner, lookupName);
-        const resolved = isArray ? `[${short}]` : short;
-        return optional ? `${resolved}?` : resolved;
-    };
-
-    const resolveFieldType = (fieldType: string, fieldOptional: boolean): string => {
-        return optionalize(resolveOwnedType(fieldType), fieldOptional);
-    };
-
-    const adjustedFields = type.fields.map((field) => ({
-        ...field,
-        type: resolveOwnedType(field.type),
-    }));
-
     const needsEncode = !hasFile && type.fields.some((field) => field.requiredNullable === true);
     const needsCodingKeys =
         needsEncode ||
@@ -787,7 +798,7 @@ const emitStruct = (
     writer.block(`public struct ${type.name}: ${conformances}`, () => {
         emitOwnedTypes(writer, lookupName, context, ownedTypeMap, ownedTypeLookup);
         for (const field of type.fields) {
-            const fieldType = resolveFieldType(field.type, field.optional);
+            const fieldType = optionalize(field.type, field.optional);
             if (field.deprecated) {
                 writer.line(`private let ${deprecatedStorageName(field, type.fields)}: ${fieldType}`);
                 writer.docComment(field.description);
@@ -823,8 +834,8 @@ const emitStruct = (
             });
         }
         writer.blank();
-        emitMemberwiseInit(writer, adjustedFields, storageName);
-        if (!hasFile && hasOnlyOptionalFields(adjustedFields)) emitFieldFactories(writer, adjustedFields);
+        emitMemberwiseInit(writer, type.fields, storageName);
+        if (!hasFile && hasOnlyOptionalFields(type.fields)) emitFieldFactories(writer, type.fields);
     });
 };
 
@@ -2669,8 +2680,6 @@ const renderSwiftClient = (api: ApiDefinition, partition: RoutesPartition, regis
         }
         if (bestMatch !== undefined) ownedTypeMap.set(type.name, bestMatch);
     }
-    const ownedTypeLookup = new Map(sharedTypes.filter((type) => ownedTypeMap.has(type.name)).map((type) => [type.name, type]));
-    const topLevelSharedTypes = sharedTypes.filter((type) => !ownedTypeMap.has(type.name));
 
     const requestContextFields: SwiftField[] = [];
     for (const declaration of Object.values(api.requestContext ?? {})) {
@@ -2688,6 +2697,10 @@ const renderSwiftClient = (api: ApiDefinition, partition: RoutesPartition, regis
         registry,
         requestContextFields,
     };
+
+    const modelTypes = sharedTypes.map((type) => qualifyModelFields(type, context));
+    const ownedTypeLookup = new Map(modelTypes.filter((type) => ownedTypeMap.has(type.name)).map((type) => [type.name, type]));
+    const topLevelSharedTypes = modelTypes.filter((type) => !ownedTypeMap.has(type.name));
 
     writer.block(`public enum ${namespaceName}`, () => {
         emitTypes(writer, topLevelSharedTypes, context, ownedTypeMap, ownedTypeLookup);

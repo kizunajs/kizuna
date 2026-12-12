@@ -9,6 +9,30 @@ const PhotoVisibilitySchema = Kizuna.model({
     schema: z.enum(['everyone', 'only-me']),
 });
 
+const CoverPhotoSchema = Kizuna.model({
+    title: 'CoverPhoto',
+    schema: z.object({
+        photo: FileSchema,
+        caption: z.string(),
+    }),
+});
+
+const PhotoSchema = Kizuna.model({
+    title: 'Photo',
+    schema: z.object({
+        name: z.string(),
+        caption: z.string(),
+        sizes: z.record(
+            z.string(),
+            z.object({
+                width: z.number(),
+                url: z.string(),
+            })
+        ),
+        details: z.record(z.string(), z.unknown()),
+    }),
+});
+
 export const photos = k.routes.photos({
     addPhotos: k
         .route({
@@ -45,6 +69,39 @@ export const photos = k.routes.photos({
                     name: photo.name,
                     size: photo.size,
                 })),
+            },
+        })),
+    setCoverPhoto: k
+        .route({
+            method: 'PUT',
+            path: '/photos/cover',
+            auth: false,
+            contentType: 'multipart/form-data',
+            body: CoverPhotoSchema,
+            responses: {
+                200: PhotoSchema,
+            },
+            summary: 'Set the cover photo, answered with its sizes and file details',
+        })
+        .handler(({ body }) => ({
+            status: 200,
+            body: {
+                name: body.photo.name,
+                caption: body.caption,
+                sizes: {
+                    small: {
+                        width: 320,
+                        url: '/photos/cover-320.png',
+                    },
+                    large: {
+                        width: 1280,
+                        url: '/photos/cover-1280.png',
+                    },
+                },
+                details: {
+                    size: body.photo.size,
+                    type: body.photo.type,
+                },
             },
         })),
 });

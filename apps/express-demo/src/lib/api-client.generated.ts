@@ -16,6 +16,11 @@ type KizunaBrand<Name extends string> = {
 };
 
 export namespace API {
+    export type CoverPhoto = {
+        photo: File | Blob;
+        caption: string;
+    };
+
     export type CreateUserInput = {
         /**
          * Display name
@@ -81,6 +86,16 @@ export namespace API {
      * A permission a role holds, as `resource:verb`.
      */
     export type Permission = "workspace:read" | "workspace:delete" | "workspace:transfer" | "invite:send" | "invite:cancel";
+
+    export type Photo = {
+        name: string;
+        caption: string;
+        sizes: Record<string, {
+            width: number;
+            url: string;
+        }>;
+        details: Record<string, unknown>;
+    };
 
     export type PhotoVisibility = "everyone" | "only-me";
 
@@ -916,6 +931,14 @@ export namespace API {
             }; headers: Record<string, string> }
             | { status: 400; body: ValidationError; headers: Record<string, string> };
     }
+
+    export namespace PhotosSetCoverPhoto {
+        export type Body = CoverPhoto;
+
+        export type Result =
+            | { status: 200; body: Photo; headers: Record<string, string> }
+            | { status: 400; body: ValidationError; headers: Record<string, string> };
+    }
 }
 
 export interface Client {
@@ -1587,6 +1610,22 @@ export interface Client {
             headers?: Record<string, string>;
             fetchOptions?: RequestInit;
         }, API.PhotosAddPhotos.Result>;
+        /**
+         * Set the cover photo, answered with its sizes and file details
+         *
+         * @example
+         * const result = await client.photos.setCoverPhoto({
+         *     body: {
+         *         photo: new File([], 'upload.txt'),
+         *         caption: 'string',
+         *     },
+         * });
+         */
+        setCoverPhoto: ClientMethod<'PUT', false, {
+            body: API.PhotosSetCoverPhoto.Body;
+            headers?: Record<string, string>;
+            fetchOptions?: RequestInit;
+        }, API.PhotosSetCoverPhoto.Result>;
     };
 }
 
@@ -2029,6 +2068,15 @@ const routes: GeneratedRoutes = {
             contentType: 'multipart/form-data',
             responses: {
                 201: {},
+                400: {},
+            },
+        },
+        setCoverPhoto: {
+            method: 'PUT',
+            path: '/photos/cover',
+            contentType: 'multipart/form-data',
+            responses: {
+                200: {},
                 400: {},
             },
         },

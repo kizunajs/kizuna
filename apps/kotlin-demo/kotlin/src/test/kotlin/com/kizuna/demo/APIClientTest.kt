@@ -6,6 +6,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.Instant
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.*
 
 class APIClientTest {
@@ -623,5 +624,20 @@ class APIClientTest {
         }
         assertEquals(listOf("work"), added.body.tags)
         assertEquals(listOf("beach.png"), added.body.photos.map { it.name })
+    }
+
+    @Test
+    fun testSetCoverPhotoReadsAModelWithMaps() = runTest {
+        val cover = client.photos.setCoverPhoto {
+            body(
+                photo = APIClient.MultipartFile("beach".toByteArray(), "beach.png", "image/png"),
+                caption = "At the beach",
+            )
+        }
+        assertEquals("beach.png", cover.body.name)
+        assertEquals("At the beach", cover.body.caption)
+        assertEquals(API.Photo.SizesValue(width = 320.0, url = "/photos/cover-320.png"), cover.body.sizes["small"])
+        assertEquals(mapOf("small" to 320.0, "large" to 1280.0), cover.body.sizes.mapValues { (_, size) -> size.width })
+        assertEquals(mapOf("size" to JsonPrimitive(5), "type" to JsonPrimitive("image/png")), cover.body.details)
     }
 }

@@ -551,6 +551,20 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(result.body.photos.map(\.name), ["beach.png"])
     }
 
+    func testSetCoverPhotoReadsAModelWithDictionaries() async throws {
+        let result = try await client.photos.setCoverPhoto(
+            .body(
+                photo: APIClient.MultipartFile(data: Data("beach".utf8), filename: "beach.png", mimeType: "image/png"),
+                caption: "At the beach"
+            )
+        )
+        XCTAssertEqual(result.body.name, "beach.png")
+        XCTAssertEqual(result.body.caption, "At the beach")
+        XCTAssertEqual(result.body.sizes["small"], API.Photo.SizesValue(width: 320, url: "/photos/cover-320.png"))
+        XCTAssertEqual(result.body.sizes.mapValues(\.width), ["small": 320, "large": 1280])
+        XCTAssertEqual(result.body.details, ["size": .int(5), "type": .string("image/png")])
+    }
+
     func testAssistantReplyStreamsEvents() async throws {
         let result = try await client.assistant.reply(.body(prompt: "hello there"))
         var text = ""
