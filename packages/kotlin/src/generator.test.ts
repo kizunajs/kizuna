@@ -2948,3 +2948,83 @@ describe('Kotlin generator: the automatic 400 for each validated part', () => {
         expect(output).toContain('data class BadRequest(val body: TestAPIClient.ValidationError) : Failure()');
     });
 });
+
+describe('Kotlin generator: field types in a model', () => {
+    const TaskSchema = Kizuna.model({
+        title: 'Task',
+        schema: z.object({
+            id: z.string(),
+            states: z.record(z.string(), z.enum(['open', 'closed'])),
+        }),
+    });
+    const TaskEventSchema = Kizuna.model({
+        title: 'TaskEvent',
+        schema: z.discriminatedUnion('kind', [
+            z.object({
+                kind: z.literal('moved'),
+                columns: z.record(z.string(), z.enum(['todo', 'done'])),
+            }),
+            z.object({
+                kind: z.literal('tagged'),
+                tags: z.array(
+                    z.object({
+                        name: z.string(),
+                    })
+                ),
+            }),
+        ]),
+    });
+    const AttachmentSchema = Kizuna.model({
+        title: 'Attachment',
+        schema: z.object({
+            file: FileSchema,
+            caption: z.string(),
+        }),
+    });
+    const output = generateKotlinClient(
+        defineConfig({
+            routes: [
+                k.routes({
+                    getTask: k.route({
+                        method: 'GET',
+                        path: '/tasks',
+                        responses: {
+                            200: TaskSchema,
+                        },
+                    }),
+                    getTaskEvent: k.route({
+                        method: 'GET',
+                        path: '/task-events',
+                        responses: {
+                            200: TaskEventSchema,
+                        },
+                    }),
+                    uploadAttachment: k.route({
+                        method: 'POST',
+                        path: '/attachments',
+                        contentType: 'multipart/form-data',
+                        body: AttachmentSchema,
+                        responses: {
+                            204: z.void(),
+                        },
+                    }),
+                }),
+            ],
+        }).api,
+        baseConfig
+    );
+
+    it('names an enum it owns in a map by its short name', () => {
+        expect(output).toContain('val states: Map<String, StatesValue>');
+        expect(output).toContain('enum class StatesValue(override val wireValue: String) : KizunaQueryValue');
+    });
+
+    it('names a file by the client MultipartFile', () => {
+        expect(output).toContain(['    data class Attachment(', '        val file: TestAPIClient.MultipartFile,'].join('\n'));
+    });
+
+    it('names the types a union variant owns by their short names', () => {
+        expect(output).toContain('val columns: Map<String, ColumnsValue>');
+        expect(output).toContain('data class Tagged(val tags: List<TagsItem>) : TaskEvent');
+    });
+});

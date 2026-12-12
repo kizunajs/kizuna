@@ -2696,6 +2696,43 @@ routes:
                     optional: false
                     schema:
                       kind: number
+  photos.setCoverPhoto:
+    method: PUT
+    path: /photos/cover
+    statuses:
+      - 200
+    deprecated: false
+    body:
+      kind: object
+      fields:
+        photo:
+          optional: false
+          schema:
+            kind: custom
+        caption:
+          optional: false
+          schema:
+            kind: string
+    responses:
+      "200":
+        kind: object
+        fields:
+          name:
+            optional: false
+            schema:
+              kind: string
+          caption:
+            optional: false
+            schema:
+              kind: string
+          sizes:
+            optional: false
+            schema:
+              kind: record
+          details:
+            optional: false
+            schema:
+              kind: record
   mcp.endpoint:
     method: POST
     path: /mcp

@@ -331,6 +331,26 @@ object API {
         @SerialName("only-me") ONLY_ME("only-me")
     }
 
+    data class CoverPhoto(
+        val photo: APIClient.MultipartFile,
+        val caption: String
+    )
+
+    @Serializable
+    data class Photo(
+        val name: String,
+        val caption: String,
+        val sizes: Map<String, SizesValue>,
+        val details: Map<String, JsonElement>
+    ) {
+
+        @Serializable
+        data class SizesValue(
+            val width: Double,
+            val url: String
+        )
+    }
+
     @Serializable
     @JvmInline
     value class UserId(val value: String) {
@@ -2042,6 +2062,32 @@ class APIClient(private val baseUrl: String, requestContext: RequestContext = Re
         class AfterBody internal constructor(override val body: Body) : Args
 
         data class Result(val body: Response201)
+
+        sealed class Failure(message: String? = null) : Exception(message) {
+            data class BadRequest(val body: APIClient.ValidationError) : Failure()
+            class Unexpected(val statusCode: Int, val data: ByteArray) : Failure("Unexpected status $statusCode")
+            class Decoding(override val cause: Throwable, val statusCode: Int, val data: ByteArray) : Failure(cause.message)
+        }
+    }
+
+    object PhotosSetCoverPhoto {
+
+        data class Body(
+            val photo: APIClient.MultipartFile,
+            val caption: String
+        )
+
+        sealed interface Args {
+            val body: Body
+        }
+
+        object Scope {
+            fun body(photo: APIClient.MultipartFile, caption: String): AfterBody = AfterBody(body = Body(photo = photo, caption = caption))
+        }
+
+        class AfterBody internal constructor(override val body: Body) : Args
+
+        data class Result(val body: API.Photo)
 
         sealed class Failure(message: String? = null) : Exception(message) {
             data class BadRequest(val body: APIClient.ValidationError) : Failure()
@@ -3967,6 +4013,48 @@ class APIPhotosClient(private val client: OkHttpClient, private val baseUrl: Str
                     throw APIClient.PhotosAddPhotos.Failure.BadRequest(body = payload)
                 }
                 else -> throw APIClient.PhotosAddPhotos.Failure.Unexpected(statusCode = statusCode, data = data)
+            }
+        }
+    }
+
+    /** Set the cover photo, answered with its sizes and file details */
+    @Throws(APIClient.PhotosSetCoverPhoto.Failure::class)
+    suspend fun setCoverPhoto(build: APIClient.PhotosSetCoverPhoto.Scope.() -> APIClient.PhotosSetCoverPhoto.Args): APIClient.PhotosSetCoverPhoto.Result {
+        val args = APIClient.PhotosSetCoverPhoto.Scope.build()
+        val body = args.body
+        val path = "/photos/cover"
+        val urlBuilder = Kizuna.resolveUrl(baseUrl, path)
+        val requestBody: RequestBody
+        val multipartBuilder = MultipartBody.Builder().setType(MultipartBody.FORM)
+        multipartBuilder.addFormDataPart("photo", body.photo.filename, body.photo.data.toRequestBody(body.photo.mimeType.toMediaType()))
+        for (text in Kizuna.stringifyQueryValue(body.caption)) {
+            multipartBuilder.addFormDataPart("caption", text)
+        }
+        requestBody = multipartBuilder.build()
+        var requestBuilder = Request.Builder()
+            .url(urlBuilder.build())
+            .method("PUT", requestBody)
+        for ((name, value) in requestContextHeaders) requestBuilder = requestBuilder.header(name, value)
+        requestInterceptor?.invoke(requestBuilder)
+        val httpResponse = Kizuna.send(client, requestBuilder.build(), retry)
+        return httpResponse.use {
+            responseInterceptor?.invoke(requestBuilder.build(), httpResponse)
+            val data = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { httpResponse.body?.bytes() ?: ByteArray(0) }
+            when (val statusCode = httpResponse.code) {
+                200 -> {
+                    try {
+                        val payload = json.decodeFromString<API.Photo>(data.decodeToString())
+                        return@use APIClient.PhotosSetCoverPhoto.Result(body = payload)
+                    }
+                    catch (error: Exception) { throw APIClient.PhotosSetCoverPhoto.Failure.Decoding(error, statusCode, data) }
+                }
+                400 -> {
+                    val payload = try {
+                        json.decodeFromString<APIClient.ValidationError>(data.decodeToString())
+                    } catch (error: Exception) { throw APIClient.PhotosSetCoverPhoto.Failure.Decoding(error, statusCode, data) }
+                    throw APIClient.PhotosSetCoverPhoto.Failure.BadRequest(body = payload)
+                }
+                else -> throw APIClient.PhotosSetCoverPhoto.Failure.Unexpected(statusCode = statusCode, data = data)
             }
         }
     }

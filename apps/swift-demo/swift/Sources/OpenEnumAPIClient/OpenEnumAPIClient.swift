@@ -673,6 +673,50 @@ public enum OpenEnumAPI {
         }
     }
 
+    public struct CoverPhoto: Sendable, Equatable {
+        public let photo: OpenEnumAPIClient.MultipartFile
+        public let caption: String
+
+        public init(
+            photo: OpenEnumAPIClient.MultipartFile,
+            caption: String
+        ) {
+            self.photo = photo
+            self.caption = caption
+        }
+    }
+
+    public struct Photo: Codable, Sendable, Equatable {
+        public struct SizesValue: Codable, Sendable, Equatable {
+            public let width: Double
+            public let url: String
+
+            public init(
+                width: Double,
+                url: String
+            ) {
+                self.width = width
+                self.url = url
+            }
+        }
+        public let name: String
+        public let caption: String
+        public let sizes: [String: SizesValue]
+        public let details: [String: OpenEnumAPIClient.JSONValue]
+
+        public init(
+            name: String,
+            caption: String,
+            sizes: [String: SizesValue],
+            details: [String: OpenEnumAPIClient.JSONValue]
+        ) {
+            self.name = name
+            self.caption = caption
+            self.sizes = sizes
+            self.details = details
+        }
+    }
+
     public struct UserId: RawRepresentable, Codable, Hashable, Sendable {
         public let rawValue: String
 
@@ -4294,6 +4338,52 @@ public final class OpenEnumAPIClient: Sendable {
             }
         }
     }
+
+    public enum PhotosSetCoverPhoto {
+
+        public struct Body: Sendable {
+            public let photo: OpenEnumAPIClient.MultipartFile
+            public let caption: String
+
+            public init(
+                photo: OpenEnumAPIClient.MultipartFile,
+                caption: String
+            ) {
+                self.photo = photo
+                self.caption = caption
+            }
+
+            public static func body(
+                photo: OpenEnumAPIClient.MultipartFile,
+                caption: String
+            ) -> Self {
+                .init(photo: photo, caption: caption)
+            }
+        }
+
+        public struct Result: Sendable {
+            public let body: OpenEnumAPI.Photo
+
+            public init(body: OpenEnumAPI.Photo) {
+                self.body = body
+            }
+        }
+
+        public enum Failure: Swift.Error, Sendable, KizunaDecodableFailure {
+            case requestFailed(Swift.Error)
+            case invalidRequest
+            case cancelled
+            case invalidResponse
+            case decoding(Swift.Error, statusCode: Int, data: Foundation.Data)
+            case unexpectedStatus(Int, Foundation.Data)
+            case badRequest(OpenEnumAPIClient.ValidationError)
+
+            public var isCancelled: Bool {
+                if case .cancelled = self { return true }
+                return false
+            }
+        }
+    }
 }
 
 public struct OpenEnumAPIUsersClient: Sendable {
@@ -5473,6 +5563,31 @@ public struct OpenEnumAPIPhotosClient: Sendable {
             throw OpenEnumAPIClient.PhotosAddPhotos.Failure.badRequest(payload)
         default:
             throw OpenEnumAPIClient.PhotosAddPhotos.Failure.unexpectedStatus(statusCode, data)
+        }
+    }
+
+    /// Set the cover photo, answered with its sizes and file details
+    public func setCoverPhoto(_ body: OpenEnumAPIClient.PhotosSetCoverPhoto.Body) async throws(OpenEnumAPIClient.PhotosSetCoverPhoto.Failure) -> OpenEnumAPIClient.PhotosSetCoverPhoto.Result {
+        let path = "/photos/cover"
+        let url = try Kizuna.makeURL(baseURL: client.baseURL, path: path, queryItems: [], failure: OpenEnumAPIClient.PhotosSetCoverPhoto.Failure.self)
+        var request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: client.timeout)
+        request.httpMethod = "PUT"
+        for (name, value) in client.requestContextHeaders { request.setValue(value, forHTTPHeaderField: name) }
+        var multipart = Kizuna.MultipartBuilder()
+        multipart.appendFile(name: "photo", file: body.photo)
+        multipart.appendField(name: "caption", value: body.caption)
+        request.httpBody = multipart.finalize()
+        request.setValue(multipart.contentType, forHTTPHeaderField: "Content-Type")
+        let (data, statusCode, _) = try await Kizuna.send(&request, session: client.session, retry: client.retry, requestMiddleware: client.requestMiddleware, responseMiddleware: client.responseMiddleware, failure: OpenEnumAPIClient.PhotosSetCoverPhoto.Failure.self)
+        switch statusCode {
+        case 200:
+            let body = try Kizuna.decode(OpenEnumAPI.Photo.self, from: data, using: client.decoder, statusCode: statusCode, failure: OpenEnumAPIClient.PhotosSetCoverPhoto.Failure.self)
+            return OpenEnumAPIClient.PhotosSetCoverPhoto.Result(body: body)
+        case 400:
+            let payload = try Kizuna.decode(OpenEnumAPIClient.ValidationError.self, from: data, using: client.decoder, statusCode: statusCode, failure: OpenEnumAPIClient.PhotosSetCoverPhoto.Failure.self)
+            throw OpenEnumAPIClient.PhotosSetCoverPhoto.Failure.badRequest(payload)
+        default:
+            throw OpenEnumAPIClient.PhotosSetCoverPhoto.Failure.unexpectedStatus(statusCode, data)
         }
     }
 }

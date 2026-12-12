@@ -629,7 +629,8 @@ const emitDataClass = (
     ownedTypeLookup: Map<string, KotlinType>,
     registryName?: string,
     registry?: TypeRegistry,
-    withBuilders = false
+    withBuilders = false,
+    context?: EmitContext
 ): void => {
     const lookupName = registryName ?? type.name;
     const baseFields = type.discriminatorWireName
@@ -637,20 +638,11 @@ const emitDataClass = (
         : type.fields;
     const hasFile = baseFields.some((field) => field.isFile);
 
-    const resolveOwnedType = (raw: string): string => {
-        const optional = raw.endsWith('?');
-        const stripped = optional ? raw.slice(0, -1) : raw;
-        const isList = stripped.startsWith('List<') && stripped.endsWith('>');
-        const inner = isList ? stripped.slice(5, -1) : stripped;
-        if (ownedTypeMap.get(inner) !== lookupName) return raw;
-        const short = shortTypeName(inner, lookupName);
-        const resolved = isList ? `List<${short}>` : short;
-        return optional ? `${resolved}?` : resolved;
-    };
-
+    // A model's fields still hold registry names. A route's were resolved by `localizeType`.
+    const modelPath = ownedTypePath(lookupName, ownedTypeMap, registry);
     const adjustedFields = baseFields.map((field) => ({
         ...field,
-        type: resolveOwnedType(field.type),
+        type: context === undefined ? field.type : modelFieldTypeOf(field.type, modelPath, context, registry),
     }));
 
     const needsSerialName = !hasFile && baseFields.some((field) => field.name !== field.wireName || KOTLIN_KEYWORDS.has(field.name));
@@ -698,7 +690,7 @@ const emitDataClass = (
     if (hasOwnedTypes || builds) {
         writer.appendToLastLine(' {');
         writer.indent(() => {
-            if (hasOwnedTypes) emitOwnedTypes(writer, lookupName, ownedTypeMap, ownedTypeLookup, registry, withBuilders);
+            if (hasOwnedTypes) emitOwnedTypes(writer, lookupName, ownedTypeMap, ownedTypeLookup, registry, withBuilders, context);
             if (builds) {
                 const lookup = (name: string): KotlinType | undefined => registry?.get(name) ?? ownedTypeLookup.get(name);
                 emitBuilders(writer, type.name, adjustedFields, baseFields, lookup);
@@ -801,14 +793,15 @@ const emitOwnedTypes = (
     ownedTypeMap: Map<string, string>,
     ownedTypeLookup: Map<string, KotlinType>,
     registry?: TypeRegistry,
-    withBuilders = false
+    withBuilders = false,
+    context?: EmitContext
 ): void => {
     for (const [ownedName, owningType] of ownedTypeMap) {
         if (owningType !== ownerName) continue;
         const ownedType = ownedTypeLookup.get(ownedName);
         if (!ownedType) continue;
         const shortName = shortTypeName(ownedName, ownerName);
-        emitType(writer, { ...ownedType, name: shortName }, ownedTypeMap, ownedTypeLookup, ownedName, registry, withBuilders);
+        emitType(writer, { ...ownedType, name: shortName }, ownedTypeMap, ownedTypeLookup, ownedName, registry, withBuilders, context);
     }
 };
 
@@ -833,12 +826,30 @@ const ownedTypePath = (typeName: string, ownedTypeMap: Map<string, string>, regi
     return `${ownedTypePath(owningClass, ownedTypeMap, registry)}.${shortTypeName(typeName, owningClass)}`;
 };
 
+const CLIENT_TYPE_NAMES: ReadonlySet<string> = new Set(['MultipartFile', 'ValidationError', 'ValidationIssue']);
+
+const modelFieldTypeOf = (typeName: string, modelPath: string, context: EmitContext, registry?: TypeRegistry): string => {
+    if (typeName.endsWith('?')) return `${modelFieldTypeOf(typeName.slice(0, -1), modelPath, context, registry)}?`;
+    if (typeName.startsWith('List<') && typeName.endsWith('>')) {
+        return `List<${modelFieldTypeOf(typeName.slice(5, -1), modelPath, context, registry)}>`;
+    }
+    if (typeName.startsWith('Map<String, ') && typeName.endsWith('>')) {
+        return `Map<String, ${modelFieldTypeOf(typeName.slice(12, -1), modelPath, context, registry)}>`;
+    }
+    const relative = relativeOwnedPath(typeName, context.ownedTypeMap, modelPath, registry);
+    if (relative !== undefined) return relative;
+    const declaredElsewhere =
+        CLIENT_TYPE_NAMES.has(typeName) || context.ownedTypeMap.has(typeName) || context.operationTypeMap.has(typeName);
+    return declaredElsewhere ? resolveType(typeName, undefined, context) : typeName;
+};
+
 const emitSealedClass = (
     writer: KotlinWriter,
     type: Extract<KotlinType, { kind: 'sealed-class' }>,
     registry: TypeRegistry,
     ownedTypeMap: Map<string, string>,
-    ownedTypeLookup: Map<string, KotlinType>
+    ownedTypeLookup: Map<string, KotlinType>,
+    context?: EmitContext
 ): void => {
     if (type.unknownCase) {
         writer.line(`@Serializable(with = ${type.name}.Serializer::class)`);
@@ -899,7 +910,7 @@ const emitSealedClass = (
             writer.line('@Serializable');
             const ownsNestedTypes = Array.from(ownedTypeMap.values()).includes(variant.payloadType);
             const emitVariantBody = (): void => {
-                emitOwnedTypes(writer, variant.payloadType, ownedTypeMap, ownedTypeLookup, registry);
+                emitOwnedTypes(writer, variant.payloadType, ownedTypeMap, ownedTypeLookup, registry, false, context);
             };
             if (payloadType && payloadType.kind === 'data-class' && payloadType.fields.length > 0) {
                 const fields = payloadType.fields.filter((field) => field.wireName !== type.discriminator);
@@ -908,8 +919,12 @@ const emitSealedClass = (
                 } else {
                     const params = fields.map((field) => {
                         const variantPath = registry.sealedVariantPath(variant.payloadType) ?? variant.payloadType;
-                        const relative = relativeOwnedPath(field.type, ownedTypeMap, variantPath, registry);
-                        const typeExpression = optionalize(relative ?? ownedTypePath(field.type, ownedTypeMap, registry), field.optional);
+                        const fieldType =
+                            context === undefined
+                                ? (relativeOwnedPath(field.type, ownedTypeMap, variantPath, registry) ??
+                                  ownedTypePath(field.type, ownedTypeMap, registry))
+                                : modelFieldTypeOf(field.type, variantPath, context, registry);
+                        const typeExpression = optionalize(fieldType, field.optional);
                         const defaultPart = defaultArgument(field);
                         return `val ${escapeKeyword(field.name)}: ${typeExpression}${defaultPart}`;
                     });
@@ -1045,16 +1060,17 @@ const emitType = (
     ownedTypeLookup: Map<string, KotlinType> = new Map(),
     registryName?: string,
     registry?: TypeRegistry,
-    withBuilders = false
+    withBuilders = false,
+    context?: EmitContext
 ): void => {
     writer.blank();
     writer.docComment(type.description);
     if (type.kind === 'data-class') {
-        emitDataClass(writer, type, ownedTypeMap, ownedTypeLookup, registryName, registry, withBuilders);
+        emitDataClass(writer, type, ownedTypeMap, ownedTypeLookup, registryName, registry, withBuilders, context);
     } else if (type.kind === 'enum-class') {
         emitEnumClass(writer, type.name, type.cases, type.unknownCase);
     } else if (registry) {
-        emitSealedClass(writer, type, registry, ownedTypeMap, ownedTypeLookup);
+        emitSealedClass(writer, type, registry, ownedTypeMap, ownedTypeLookup, context);
     }
 };
 
@@ -1075,10 +1091,11 @@ const emitTypes = (
     ownedTypeMap: Map<string, string> = new Map(),
     ownedTypeLookup: Map<string, KotlinType> = new Map(),
     registry?: TypeRegistry,
-    withBuilders = false
+    withBuilders = false,
+    context?: EmitContext
 ): void => {
     for (const type of types) {
-        emitType(writer, type, ownedTypeMap, ownedTypeLookup, undefined, registry, withBuilders);
+        emitType(writer, type, ownedTypeMap, ownedTypeLookup, undefined, registry, withBuilders, context);
     }
 };
 
@@ -2413,7 +2430,7 @@ const renderKotlinClient = (api: ApiDefinition, partition: ApiPartition, registr
             writer.line('annotation class KizunaDsl');
         }
         // Builders sit beside `KizunaDsl`, so only the models in this object get them.
-        emitTypes(writer, topLevelSharedTypes, ownedTypeMap, ownedTypeLookup, registry, builderModelNames.size > 0);
+        emitTypes(writer, topLevelSharedTypes, ownedTypeMap, ownedTypeLookup, registry, builderModelNames.size > 0, context);
         for (const brand of registry.allBrands()) {
             writer.blank();
             emitBrand(writer, brand);
