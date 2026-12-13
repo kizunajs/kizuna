@@ -641,4 +641,22 @@ class APIClientTest {
         assertEquals(mapOf("small" to 320.0, "large" to 1280.0), cover.body.sizes.mapValues { (_, size) -> size.width })
         assertEquals(mapOf("size" to JsonPrimitive(5), "type" to JsonPrimitive("image/png")), cover.body.details)
     }
+
+    @Test
+    fun testAddCommentSendsAForm() = runTest {
+        val comment = client.photos.addComment {
+            body(
+                authorId = API.UserId("1"),
+                text = "Sun & sea + 100% 🌊",
+                visibility = API.PhotoVisibility.ONLY_ME,
+                tags = listOf("beach", "summer"),
+                rating = 5,
+            )
+        }
+        assertEquals(API.UserId("1"), comment.body.authorId)
+        assertEquals("Sun & sea + 100% 🌊", comment.body.text)
+        assertEquals(API.PhotoVisibility.ONLY_ME, comment.body.visibility)
+        assertEquals(listOf("beach", "summer"), comment.body.tags)
+        assertEquals(5, comment.body.rating)
+    }
 }

@@ -2733,6 +2733,69 @@ routes:
             optional: false
             schema:
               kind: record
+  photos.addComment:
+    method: POST
+    path: /photos/comments
+    statuses:
+      - 201
+    deprecated: false
+    body:
+      kind: object
+      fields:
+        authorId:
+          optional: false
+          schema:
+            kind: string
+        text:
+          optional: false
+          schema:
+            kind: string
+        visibility:
+          optional: false
+          schema:
+            kind: enum
+            values:
+              - everyone
+              - only-me
+        tags:
+          optional: false
+          schema:
+            kind: array
+            element:
+              kind: string
+        rating:
+          optional: true
+          schema:
+            kind: number
+    responses:
+      "201":
+        kind: object
+        fields:
+          authorId:
+            optional: false
+            schema:
+              kind: string
+          text:
+            optional: false
+            schema:
+              kind: string
+          visibility:
+            optional: false
+            schema:
+              kind: enum
+              values:
+                - everyone
+                - only-me
+          tags:
+            optional: false
+            schema:
+              kind: array
+              element:
+                kind: string
+          rating:
+            optional: true
+            schema:
+              kind: number
   mcp.endpoint:
     method: POST
     path: /mcp

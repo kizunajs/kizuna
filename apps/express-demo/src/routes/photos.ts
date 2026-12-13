@@ -33,6 +33,14 @@ const PhotoSchema = Kizuna.model({
     }),
 });
 
+const CommentFormSchema = z.object({
+    authorId: UserId,
+    text: z.string(),
+    visibility: PhotoVisibilitySchema,
+    tags: z.array(z.string()),
+    rating: z.int().optional(),
+});
+
 export const photos = k.routes.photos({
     addPhotos: k
         .route({
@@ -103,5 +111,21 @@ export const photos = k.routes.photos({
                     type: body.photo.type,
                 },
             },
+        })),
+    addComment: k
+        .route({
+            method: 'POST',
+            path: '/photos/comments',
+            auth: false,
+            contentType: 'application/x-www-form-urlencoded',
+            body: CommentFormSchema,
+            responses: {
+                201: CommentFormSchema,
+            },
+            summary: 'Add a comment from a web form, answered with what the server received',
+        })
+        .handler(({ body }) => ({
+            status: 201,
+            body,
         })),
 });

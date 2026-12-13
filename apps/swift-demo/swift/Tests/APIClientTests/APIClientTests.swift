@@ -553,6 +553,23 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(result.body.photos.map(\.name), ["beach.png"])
     }
 
+    func testAddCommentSendsAForm() async throws {
+        let result = try await client.photos.addComment(
+            .body(
+                authorId: API.UserId("1"),
+                text: "Sun & sea + 100% 🌊",
+                visibility: .onlyMe,
+                tags: ["beach", "summer"],
+                rating: 5
+            )
+        )
+        XCTAssertEqual(result.body.authorId, API.UserId("1"))
+        XCTAssertEqual(result.body.text, "Sun & sea + 100% 🌊")
+        XCTAssertEqual(result.body.visibility, .onlyMe)
+        XCTAssertEqual(result.body.tags, ["beach", "summer"])
+        XCTAssertEqual(result.body.rating, 5)
+    }
+
     func testSetCoverPhotoReadsAModelWithDictionaries() async throws {
         let result = try await client.photos.setCoverPhoto(
             .body(

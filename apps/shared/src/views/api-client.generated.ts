@@ -941,6 +941,26 @@ export namespace API {
             | { status: 200; body: Photo; headers: Record<string, string> }
             | { status: 400; body: ValidationError; headers: Record<string, string> };
     }
+
+    export namespace PhotosAddComment {
+        export type Body = {
+            authorId: UserId;
+            text: string;
+            visibility: PhotoVisibility;
+            tags: Array<string>;
+            rating?: number;
+        };
+
+        export type Result =
+            | { status: 201; body: {
+                authorId: UserId;
+                text: string;
+                visibility: PhotoVisibility;
+                tags: Array<string>;
+                rating?: number;
+            }; headers: Record<string, string> }
+            | { status: 400; body: ValidationError; headers: Record<string, string> };
+    }
 }
 
 export interface Client {
@@ -1628,6 +1648,26 @@ export interface Client {
             headers?: Record<string, string>;
             fetchOptions?: RequestInit;
         }, API.PhotosSetCoverPhoto.Result>;
+        /**
+         * Add a comment from a web form, answered with what the server received
+         *
+         * @example
+         * const result = await client.photos.addComment({
+         *     body: {
+         *         authorId: '1',
+         *         text: 'string',
+         *         visibility: 'everyone',
+         *         tags: [
+         *             'string',
+         *         ],
+         *     },
+         * });
+         */
+        addComment: ClientMethod<'POST', false, {
+            body: API.PhotosAddComment.Body;
+            headers?: Record<string, string>;
+            fetchOptions?: RequestInit;
+        }, API.PhotosAddComment.Result>;
     };
 }
 
@@ -2079,6 +2119,15 @@ const routes: GeneratedRoutes = {
             contentType: 'multipart/form-data',
             responses: {
                 200: {},
+                400: {},
+            },
+        },
+        addComment: {
+            method: 'POST',
+            path: '/photos/comments',
+            contentType: 'application/x-www-form-urlencoded',
+            responses: {
+                201: {},
                 400: {},
             },
         },

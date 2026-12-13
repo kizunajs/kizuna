@@ -230,6 +230,38 @@ describe('Kotlin generator: nullable', () => {
         );
         expect(output).toMatch(/(?<!@Serializable\n\s*)data class Input\(/);
     });
+
+    it('sends a urlencoded body as a form', () => {
+        const output = generateKotlinClient(
+            defineConfig({
+                routes: [
+                    {
+                        addComment: {
+                            method: 'POST',
+                            path: '/comments',
+                            contentType: 'application/x-www-form-urlencoded',
+                            body: z.object({
+                                text: z.string(),
+                                tags: z.array(z.string()),
+                                rating: z.int().optional(),
+                            }),
+                            responses: {
+                                204: z.void(),
+                            },
+                        },
+                    },
+                ],
+            }).api,
+            baseConfig
+        );
+        expect(output).toContain('val formBuilder = FormBody.Builder()');
+        expect(output).toContain('for (text in Kizuna.stringifyQueryValue(body.text)) {');
+        expect(output).toContain('formBuilder.add("text", text)');
+        expect(output).toContain('formBuilder.add("tags", text)');
+        expect(output).toContain('if (body.rating != null) {');
+        expect(output).toContain('requestBody = formBuilder.build()');
+        expect(output).not.toContain('json.encodeToString(payload)');
+    });
 });
 
 describe('Kotlin generator: z.union()', () => {

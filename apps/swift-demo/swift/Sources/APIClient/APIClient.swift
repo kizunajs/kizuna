@@ -4044,6 +4044,108 @@ public final class APIClient: Sendable {
             }
         }
     }
+
+    public enum PhotosAddComment {
+
+        public struct Input: Codable, Sendable, Equatable {
+            public let authorId: API.UserId
+            public let text: String
+            public let visibility: API.PhotoVisibility
+            public let tags: [String]
+            public let rating: Int?
+
+            public init(
+                authorId: API.UserId,
+                text: String,
+                visibility: API.PhotoVisibility,
+                tags: [String],
+                rating: Int? = nil
+            ) {
+                self.authorId = authorId
+                self.text = text
+                self.visibility = visibility
+                self.tags = tags
+                self.rating = rating
+            }
+        }
+
+        public struct Response201: Codable, Sendable, Equatable {
+            public let authorId: API.UserId
+            public let text: String
+            public let visibility: API.PhotoVisibility
+            public let tags: [String]
+            public let rating: Int?
+
+            public init(
+                authorId: API.UserId,
+                text: String,
+                visibility: API.PhotoVisibility,
+                tags: [String],
+                rating: Int? = nil
+            ) {
+                self.authorId = authorId
+                self.text = text
+                self.visibility = visibility
+                self.tags = tags
+                self.rating = rating
+            }
+        }
+
+        public struct Body: Sendable {
+            public let authorId: API.UserId
+            public let text: String
+            public let visibility: API.PhotoVisibility
+            public let tags: [String]
+            public let rating: Int?
+
+            public init(
+                authorId: API.UserId,
+                text: String,
+                visibility: API.PhotoVisibility,
+                tags: [String],
+                rating: Int? = nil
+            ) {
+                self.authorId = authorId
+                self.text = text
+                self.visibility = visibility
+                self.tags = tags
+                self.rating = rating
+            }
+
+            public static func body(
+                authorId: API.UserId,
+                text: String,
+                visibility: API.PhotoVisibility,
+                tags: [String],
+                rating: Int? = nil
+            ) -> Self {
+                .init(authorId: authorId, text: text, visibility: visibility, tags: tags, rating: rating)
+            }
+        }
+
+        public struct Result: Sendable {
+            public let body: Response201
+
+            public init(body: Response201) {
+                self.body = body
+            }
+        }
+
+        public enum Failure: Swift.Error, Sendable, KizunaDecodableFailure {
+            case requestFailed(Swift.Error)
+            case invalidRequest
+            case cancelled
+            case invalidResponse
+            case decoding(Swift.Error, statusCode: Int, data: Foundation.Data)
+            case unexpectedStatus(Int, Foundation.Data)
+            case badRequest(APIClient.ValidationError)
+
+            public var isCancelled: Bool {
+                if case .cancelled = self { return true }
+                return false
+            }
+        }
+    }
 }
 
 public struct APIUsersClient: Sendable {
@@ -5251,6 +5353,34 @@ public struct APIPhotosClient: Sendable {
             throw APIClient.PhotosSetCoverPhoto.Failure.unexpectedStatus(statusCode, data)
         }
     }
+
+    /// Add a comment from a web form, answered with what the server received
+    public func addComment(_ body: APIClient.PhotosAddComment.Body) async throws(APIClient.PhotosAddComment.Failure) -> APIClient.PhotosAddComment.Result {
+        let path = "/photos/comments"
+        let url = try Kizuna.makeURL(baseURL: client.baseURL, path: path, queryItems: [], failure: APIClient.PhotosAddComment.Failure.self)
+        var request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: client.timeout)
+        request.httpMethod = "POST"
+        for (name, value) in client.requestContextHeaders { request.setValue(value, forHTTPHeaderField: name) }
+        var form: [URLQueryItem] = []
+        form += Kizuna.queryItems(name: "authorId", value: body.authorId)
+        form += Kizuna.queryItems(name: "text", value: body.text)
+        form += Kizuna.queryItems(name: "visibility", value: body.visibility)
+        form += Kizuna.queryItems(name: "tags", value: body.tags)
+        form += Kizuna.queryItems(name: "rating", value: body.rating)
+        request.httpBody = Kizuna.encodeForm(form)
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        let (data, statusCode, _) = try await Kizuna.send(&request, session: client.session, retry: client.retry, requestMiddleware: client.requestMiddleware, responseMiddleware: client.responseMiddleware, failure: APIClient.PhotosAddComment.Failure.self)
+        switch statusCode {
+        case 201:
+            let body = try Kizuna.decode(APIClient.PhotosAddComment.Response201.self, from: data, using: client.decoder, statusCode: statusCode, failure: APIClient.PhotosAddComment.Failure.self)
+            return APIClient.PhotosAddComment.Result(body: body)
+        case 400:
+            let payload = try Kizuna.decode(APIClient.ValidationError.self, from: data, using: client.decoder, statusCode: statusCode, failure: APIClient.PhotosAddComment.Failure.self)
+            throw APIClient.PhotosAddComment.Failure.badRequest(payload)
+        default:
+            throw APIClient.PhotosAddComment.Failure.unexpectedStatus(statusCode, data)
+        }
+    }
 }
 
 public protocol KizunaFailure: Swift.Error {
@@ -5650,6 +5780,18 @@ private enum Kizuna {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    private static let formTextAllowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789*-._ ")
+
+    static func encodeForm(_ items: [URLQueryItem]) -> Foundation.Data {
+        let pairs = items.map { "\(encodeFormText($0.name))=\(encodeFormText($0.value ?? ""))" }
+        return Foundation.Data(pairs.joined(separator: "&").utf8)
+    }
+
+    private static func encodeFormText(_ text: String) -> String {
+        let encoded = text.addingPercentEncoding(withAllowedCharacters: formTextAllowed) ?? text
+        return encoded.replacingOccurrences(of: " ", with: "+")
     }
 
     struct MultipartBuilder {

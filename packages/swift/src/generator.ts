@@ -68,10 +68,10 @@ export interface SwiftConfig {
 }
 
 interface BodyDescriptor {
-    kind: 'json-flat' | 'json-struct' | 'multipart' | 'union' | 'json-empty';
+    kind: 'json-flat' | 'json-struct' | 'multipart' | 'urlencoded' | 'union' | 'json-empty';
     structName?: string;
     flattened: SwiftField[];
-    multipartFields: Array<{ name: string; wireName: string; isFile: boolean }>;
+    formFields: Array<{ name: string; wireName: string; isFile: boolean }>;
 }
 
 interface RouteMethod {
@@ -189,7 +189,7 @@ const buildRouteMethod = (
     let bodyDescriptor: BodyDescriptor | undefined;
     if (route.body && !isVoidSchema(route.body)) {
         const bodyHint = readMetaId(route.body as never) ?? `${baseHint}Input`;
-        const isMultipart = route.contentType === 'multipart/form-data';
+        const isForm = route.contentType === 'multipart/form-data' || route.contentType === 'application/x-www-form-urlencoded';
         const isUnion = isDiscriminatedUnionSchema(route.body as z.ZodType);
 
         if (isUnion) {
@@ -198,17 +198,17 @@ const buildRouteMethod = (
                 kind: 'union',
                 structName: result.expression,
                 flattened: [],
-                multipartFields: [],
+                formFields: [],
             };
-        } else if (isMultipart) {
+        } else if (isForm) {
             // Always emit the struct for type clarity, but call sites use flat params (file fields → MultipartFile)
             mapType(route.body as z.ZodType, registry, bodyHint);
             const flattened = collectObjectFields(route.body as z.ZodType, registry, bodyHint);
-            const multipartFields = objectShapeKeys(route.body as z.ZodType, registry.camelCaseProperties);
+            const formFields = objectShapeKeys(route.body as z.ZodType, registry.camelCaseProperties);
             bodyDescriptor = {
-                kind: 'multipart',
+                kind: route.contentType === 'multipart/form-data' ? 'multipart' : 'urlencoded',
                 flattened,
-                multipartFields,
+                formFields,
             };
         } else {
             const isObject = isObjectSchema(route.body as z.ZodType);
@@ -218,7 +218,7 @@ const buildRouteMethod = (
                 bodyDescriptor = {
                     kind: 'json-empty',
                     flattened: [],
-                    multipartFields: [],
+                    formFields: [],
                 };
             } else {
                 const result = mapType(route.body as z.ZodType, registry, bodyHint);
@@ -231,7 +231,7 @@ const buildRouteMethod = (
                         kind: 'json-struct',
                         structName,
                         flattened: [],
-                        multipartFields: [],
+                        formFields: [],
                     };
                 } else {
                     // Object body of any field count: exposed as a labeled tuple, rebuilt into the
@@ -241,7 +241,7 @@ const buildRouteMethod = (
                         kind: 'json-flat',
                         structName,
                         flattened,
-                        multipartFields: [],
+                        formFields: [],
                     };
                 }
             }
@@ -1308,14 +1308,14 @@ const emitGroupStruct = (
 };
 
 // Emits the `Body` group struct and `.body(...)` factory. Object bodies take the fields (building the
-// Codable payload); union / non-object bodies take the value directly; multipart takes its fields.
+// Codable payload); union / non-object bodies take the value directly; a form takes its fields.
 const emitBodyType = (writer: SwiftWriter, method: RouteMethod, context: EmitContext): void => {
     const body = method.body;
     if (!body || body.kind === 'json-empty') return;
     const operationName = method.operationName;
     writer.blank();
 
-    if (body.kind === 'multipart') {
+    if (body.kind === 'multipart' || body.kind === 'urlencoded') {
         const resolved = body.flattened.map((field) => ({
             ...field,
             type: resolveType(field.type, operationName, context, 'operation-enum'),
@@ -1661,7 +1661,14 @@ const emitKizunaStreaming = (writer: SwiftWriter, clientName: string): void => {
 
 const emitKizunaNamespace = (
     writer: SwiftWriter,
-    options: { multipart: boolean; multiError: boolean; streaming: boolean; responseHeaders: boolean; clientName: string }
+    options: {
+        multipart: boolean;
+        urlencoded: boolean;
+        multiError: boolean;
+        streaming: boolean;
+        responseHeaders: boolean;
+        clientName: string;
+    }
 ): void => {
     writer.blank();
     writer.block('private enum Kizuna', () => {
@@ -1894,6 +1901,22 @@ const emitKizunaNamespace = (
             );
         }
         if (options.streaming) emitKizunaStreaming(writer, options.clientName);
+        if (options.urlencoded) {
+            writer.blank();
+            writer.line(
+                'private static let formTextAllowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789*-._ ")'
+            );
+            writer.blank();
+            writer.block('static func encodeForm(_ items: [URLQueryItem]) -> Foundation.Data', () => {
+                writer.line('let pairs = items.map { "\\(encodeFormText($0.name))=\\(encodeFormText($0.value ?? ""))" }');
+                writer.line('return Foundation.Data(pairs.joined(separator: "&").utf8)');
+            });
+            writer.blank();
+            writer.block('private static func encodeFormText(_ text: String) -> String', () => {
+                writer.line('let encoded = text.addingPercentEncoding(withAllowedCharacters: formTextAllowed) ?? text');
+                writer.line('return encoded.replacingOccurrences(of: " ", with: "+")');
+            });
+        }
         if (options.multipart) {
             writer.blank();
             writer.block('struct MultipartBuilder', () => {
@@ -2382,7 +2405,7 @@ const emitBodyEncoding = (writer: SwiftWriter, method: RouteMethod, context: Emi
 
     if (body.kind === 'multipart') {
         writer.line('var multipart = Kizuna.MultipartBuilder()');
-        for (const field of body.multipartFields) {
+        for (const field of body.formFields) {
             const flattenedField = body.flattened.find((candidate) => candidate.name === field.name);
             const isFile = field.isFile || flattenedField?.isFile === true;
             const append = (accessor: string): void => {
@@ -2406,6 +2429,16 @@ const emitBodyEncoding = (writer: SwiftWriter, method: RouteMethod, context: Emi
         }
         writer.line('request.httpBody = multipart.finalize()');
         writer.line('request.setValue(multipart.contentType, forHTTPHeaderField: "Content-Type")');
+        return;
+    }
+
+    if (body.kind === 'urlencoded') {
+        writer.line('var form: [URLQueryItem] = []');
+        for (const field of body.flattened) {
+            writer.line(`form += Kizuna.queryItems(name: ${stringLiteral(field.wireName)}, value: body.${escapeKeyword(field.name)})`);
+        }
+        writer.line('request.httpBody = Kizuna.encodeForm(form)');
+        writer.line('request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")');
         return;
     }
 
@@ -2763,6 +2796,7 @@ const renderSwiftClient = (api: ApiDefinition, partition: RoutesPartition, regis
 
     emitKizunaNamespace(writer, {
         multipart: usesMultipart,
+        urlencoded: allMethods.some((method) => method.body?.kind === 'urlencoded'),
         multiError: usesMultiError,
         streaming: allMethods.some((method) => method.stream !== undefined),
         responseHeaders: allMethods.some((method) => method.resultWrapperName !== undefined && method.resultHeaderFields.length > 0),

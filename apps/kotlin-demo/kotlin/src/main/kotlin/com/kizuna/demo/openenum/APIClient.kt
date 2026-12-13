@@ -2526,6 +2526,53 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
         }
     }
 
+    object PhotosAddComment {
+
+        @Serializable
+        data class Input(
+            val authorId: OpenEnumAPI.UserId,
+            val text: String,
+            val visibility: OpenEnumAPI.PhotoVisibility,
+            val tags: List<String>,
+            val rating: Int? = null
+        )
+
+        @Serializable
+        data class Response201(
+            val authorId: OpenEnumAPI.UserId,
+            val text: String,
+            val visibility: OpenEnumAPI.PhotoVisibility,
+            val tags: List<String>,
+            val rating: Int? = null
+        )
+
+        data class Body(
+            val authorId: OpenEnumAPI.UserId,
+            val text: String,
+            val visibility: OpenEnumAPI.PhotoVisibility,
+            val tags: List<String>,
+            val rating: Int? = null
+        )
+
+        sealed interface Args {
+            val body: Body
+        }
+
+        object Scope {
+            fun body(authorId: OpenEnumAPI.UserId, text: String, visibility: OpenEnumAPI.PhotoVisibility, tags: List<String>, rating: Int? = null): AfterBody = AfterBody(body = Body(authorId = authorId, text = text, visibility = visibility, tags = tags, rating = rating))
+        }
+
+        class AfterBody internal constructor(override val body: Body) : Args
+
+        data class Result(val body: Response201)
+
+        sealed class Failure(message: String? = null) : Exception(message) {
+            data class BadRequest(val body: OpenEnumAPIClient.ValidationError) : Failure()
+            class Unexpected(val statusCode: Int, val data: ByteArray) : Failure("Unexpected status $statusCode")
+            class Decoding(override val cause: Throwable, val statusCode: Int, val data: ByteArray) : Failure(cause.message)
+        }
+    }
+
     val users = OpenEnumAPIUsersClient(client, baseUrl, json, requestContextHeaders, requestInterceptor, responseInterceptor, retry, reconnect)
 
     val health = OpenEnumAPIHealthClient(client, baseUrl, json, requestContextHeaders, requestInterceptor, responseInterceptor, retry, reconnect)
@@ -4486,6 +4533,61 @@ class OpenEnumAPIPhotosClient(private val client: OkHttpClient, private val base
                     throw OpenEnumAPIClient.PhotosSetCoverPhoto.Failure.BadRequest(body = payload)
                 }
                 else -> throw OpenEnumAPIClient.PhotosSetCoverPhoto.Failure.Unexpected(statusCode = statusCode, data = data)
+            }
+        }
+    }
+
+    /** Add a comment from a web form, answered with what the server received */
+    @Throws(OpenEnumAPIClient.PhotosAddComment.Failure::class)
+    suspend fun addComment(build: OpenEnumAPIClient.PhotosAddComment.Scope.() -> OpenEnumAPIClient.PhotosAddComment.Args): OpenEnumAPIClient.PhotosAddComment.Result {
+        val args = OpenEnumAPIClient.PhotosAddComment.Scope.build()
+        val body = args.body
+        val path = "/photos/comments"
+        val urlBuilder = Kizuna.resolveUrl(baseUrl, path)
+        val requestBody: RequestBody
+        val formBuilder = FormBody.Builder()
+        for (text in Kizuna.stringifyQueryValue(body.authorId)) {
+            formBuilder.add("authorId", text)
+        }
+        for (text in Kizuna.stringifyQueryValue(body.text)) {
+            formBuilder.add("text", text)
+        }
+        for (text in Kizuna.stringifyQueryValue(body.visibility)) {
+            formBuilder.add("visibility", text)
+        }
+        for (text in Kizuna.stringifyQueryValue(body.tags)) {
+            formBuilder.add("tags", text)
+        }
+        if (body.rating != null) {
+            for (text in Kizuna.stringifyQueryValue(body.rating)) {
+                formBuilder.add("rating", text)
+            }
+        }
+        requestBody = formBuilder.build()
+        var requestBuilder = Request.Builder()
+            .url(urlBuilder.build())
+            .method("POST", requestBody)
+        for ((name, value) in requestContextHeaders) requestBuilder = requestBuilder.header(name, value)
+        requestInterceptor?.invoke(requestBuilder)
+        val httpResponse = Kizuna.send(client, requestBuilder.build(), retry)
+        return httpResponse.use {
+            responseInterceptor?.invoke(requestBuilder.build(), httpResponse)
+            val data = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { httpResponse.body?.bytes() ?: ByteArray(0) }
+            when (val statusCode = httpResponse.code) {
+                201 -> {
+                    try {
+                        val payload = json.decodeFromString<OpenEnumAPIClient.PhotosAddComment.Response201>(data.decodeToString())
+                        return@use OpenEnumAPIClient.PhotosAddComment.Result(body = payload)
+                    }
+                    catch (error: Exception) { throw OpenEnumAPIClient.PhotosAddComment.Failure.Decoding(error, statusCode, data) }
+                }
+                400 -> {
+                    val payload = try {
+                        json.decodeFromString<OpenEnumAPIClient.ValidationError>(data.decodeToString())
+                    } catch (error: Exception) { throw OpenEnumAPIClient.PhotosAddComment.Failure.Decoding(error, statusCode, data) }
+                    throw OpenEnumAPIClient.PhotosAddComment.Failure.BadRequest(body = payload)
+                }
+                else -> throw OpenEnumAPIClient.PhotosAddComment.Failure.Unexpected(statusCode = statusCode, data = data)
             }
         }
     }

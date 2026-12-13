@@ -77,10 +77,10 @@ const BODY_FLATTEN_MAX_FIELDS = 6;
 const METHODS_REQUIRING_BODY = new Set(['POST', 'PUT', 'PATCH']);
 
 interface BodyDescriptor {
-    kind: 'json-flat' | 'json-struct' | 'multipart' | 'union' | 'json-empty';
+    kind: 'json-flat' | 'json-struct' | 'multipart' | 'urlencoded' | 'union' | 'json-empty';
     structName?: string;
     flattened: KotlinField[];
-    multipartFields: Array<{ name: string; wireName: string; isFile: boolean }>;
+    formFields: Array<{ name: string; wireName: string; isFile: boolean }>;
 }
 
 interface RouteMethod {
@@ -198,7 +198,7 @@ const buildRouteMethod = (
     let bodyDescriptor: BodyDescriptor | undefined;
     if (route.body && bodyDefType !== 'void') {
         const bodyHint = readMetaId(route.body as never) ?? `${baseHint}Input`;
-        const isMultipart = route.contentType === 'multipart/form-data';
+        const isForm = route.contentType === 'multipart/form-data' || route.contentType === 'application/x-www-form-urlencoded';
         const isUnion = isDiscriminatedUnionSchema(route.body as z.ZodType);
 
         if (isUnion) {
@@ -207,16 +207,16 @@ const buildRouteMethod = (
                 kind: 'union',
                 structName: result.expression,
                 flattened: [],
-                multipartFields: [],
+                formFields: [],
             };
-        } else if (isMultipart) {
+        } else if (isForm) {
             mapType(route.body as z.ZodType, registry, bodyHint);
             const flattened = collectObjectFields(route.body as z.ZodType, registry, bodyHint);
-            const multipartFields = objectShapeKeys(route.body as z.ZodType, registry.camelCaseProperties);
+            const formFields = objectShapeKeys(route.body as z.ZodType, registry.camelCaseProperties);
             bodyDescriptor = {
-                kind: 'multipart',
+                kind: route.contentType === 'multipart/form-data' ? 'multipart' : 'urlencoded',
                 flattened,
-                multipartFields,
+                formFields,
             };
         } else {
             const isObject = isObjectSchema(route.body as z.ZodType);
@@ -226,7 +226,7 @@ const buildRouteMethod = (
                 bodyDescriptor = {
                     kind: 'json-empty',
                     flattened: [],
-                    multipartFields: [],
+                    formFields: [],
                 };
             } else {
                 const useStruct = !isObject || fieldCount > BODY_FLATTEN_MAX_FIELDS;
@@ -238,7 +238,7 @@ const buildRouteMethod = (
                         kind: 'json-struct',
                         structName,
                         flattened: [],
-                        multipartFields: [],
+                        formFields: [],
                     };
                 } else {
                     const flattened = collectObjectFields(route.body as z.ZodType, registry, bodyHint);
@@ -246,7 +246,7 @@ const buildRouteMethod = (
                         kind: 'json-flat',
                         structName,
                         flattened,
-                        multipartFields: [],
+                        formFields: [],
                     };
                 }
             }
@@ -1319,7 +1319,7 @@ const emitGroupClass = (
     );
 };
 
-// Object (`json-flat`) and `multipart` bodies expose their fields directly; `json-struct` / `union`
+// Object (`json-flat`) and form bodies expose their fields directly; `json-struct` / `union`
 // bodies expose the payload value as `payload`.
 const emitBodyGroupClass = (writer: KotlinWriter, method: RouteMethod, context: EmitContext): void => {
     const body = method.body;
@@ -1566,7 +1566,7 @@ const emitBodyEncoding = (writer: KotlinWriter, method: RouteMethod, context: Em
 
     if (body.kind === 'multipart') {
         writer.line('val multipartBuilder = MultipartBody.Builder().setType(MultipartBody.FORM)');
-        for (const field of body.multipartFields) {
+        for (const field of body.formFields) {
             const flattenedField = body.flattened.find((flatField) => flatField.name === field.name);
             const isFile = field.isFile || flattenedField?.isFile === true;
             const appendFile = (accessor: string): void => {
@@ -1596,6 +1596,25 @@ const emitBodyEncoding = (writer: KotlinWriter, method: RouteMethod, context: Em
             }
         }
         writer.line('requestBody = multipartBuilder.build()');
+        return;
+    }
+
+    if (body.kind === 'urlencoded') {
+        writer.line('val formBuilder = FormBody.Builder()');
+        for (const field of body.flattened) {
+            const accessor = groupMemberAccessor('body', field);
+            const append = (): void => {
+                writer.block(`for (text in Kizuna.stringifyQueryValue(${accessor}))`, () => {
+                    writer.line(`formBuilder.add(${stringLiteral(field.wireName)}, text)`);
+                });
+            };
+            if (field.optional) {
+                writer.block(`if (${accessor} != null)`, append);
+            } else {
+                append();
+            }
+        }
+        writer.line('requestBody = formBuilder.build()');
         return;
     }
 

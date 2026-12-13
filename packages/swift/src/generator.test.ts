@@ -1427,6 +1427,38 @@ describe('Swift generator: nullable', () => {
         );
         expect(output).toContain('public struct Input: Sendable, Equatable {');
     });
+
+    it('sends a urlencoded body as a form', () => {
+        const output = generateSwiftClient(
+            defineConfig({
+                ...config,
+                routes: [
+                    k.routes({
+                        addComment: k.route({
+                            method: 'POST',
+                            path: '/comments',
+                            contentType: 'application/x-www-form-urlencoded',
+                            body: z.object({
+                                text: z.string(),
+                                tags: z.array(z.string()),
+                                rating: z.int().optional(),
+                            }),
+                            responses: {
+                                204: z.void(),
+                            },
+                        }),
+                    }),
+                ],
+            }).api,
+            baseConfig
+        );
+        expect(output).toContain('form += Kizuna.queryItems(name: "text", value: body.text)');
+        expect(output).toContain('form += Kizuna.queryItems(name: "tags", value: body.tags)');
+        expect(output).toContain('form += Kizuna.queryItems(name: "rating", value: body.rating)');
+        expect(output).toContain('request.httpBody = Kizuna.encodeForm(form)');
+        expect(output).toContain('request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")');
+        expect(output).not.toContain('Kizuna.encodeBody(&request');
+    });
 });
 
 describe('Swift generator: @available(*, deprecated)', () => {
