@@ -7,6 +7,7 @@ import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 
 class OpenEnumTest {
     private val json = Json { ignoreUnknownKeys = true }
@@ -53,6 +54,18 @@ class OpenEnumTest {
         assertFailsWith<SerializationException> {
             json.encodeToString(OpenEnumAPI.UserSessionEvent.Serializer, OpenEnumAPI.UserSessionEvent.Unknown("passkey_added"))
         }
+    }
+
+    @Test
+    fun decodesAToolCallItKnows() {
+        val payload = """{"id":"call_1","name":"notes.add","needsApproval":true,"input":{"body":{"text":"buy milk"}}}"""
+        val call = json.decodeFromString(OpenEnumAPIClient.AssistantChat.ToolCall.Serializer, payload)
+        assertIs<OpenEnumAPIClient.AssistantChat.ToolCall.Notes_add>(call)
+        assertEquals("call_1", call.id)
+        assertEquals("notes.add", call.name)
+        assertEquals("buy milk", call.input.body.text)
+        val encoded = json.encodeToString(OpenEnumAPIClient.AssistantChat.ToolCall.Serializer, call)
+        assertEquals("""{"name":"notes.add","id":"call_1","needsApproval":true,"input":{"body":{"text":"buy milk"}}}""", encoded)
     }
 
     @Test

@@ -41,6 +41,7 @@ import {
     objectShapeKeys,
     type KotlinBrand,
     type KotlinField,
+    type KotlinSealedClass,
     type KotlinType,
 } from './zod-to-kotlin.js';
 
@@ -540,7 +541,7 @@ const buildOperationTypeMap = (allMethods: RouteMethod[], registry: TypeRegistry
     return operationTypeMap;
 };
 
-const localizeType = (type: KotlinType, operationName: string, context: EmitContext): KotlinType => {
+const localizeType = (type: KotlinType, operationName: string, context: EmitContext, registry: TypeRegistry): KotlinType => {
     const shortName = localTypeName(type.name, operationName);
     if (type.kind === 'data-class') {
         return {
@@ -558,10 +559,14 @@ const localizeType = (type: KotlinType, operationName: string, context: EmitCont
     return {
         ...type,
         name: shortName,
-        variants: type.variants.map((variant) => ({
-            ...variant,
-            payloadType: resolveType(variant.payloadType, operationName, context, 'operation-object'),
-        })),
+        variants: type.variants.map((variant) => {
+            const payload = variant.nested ? registry.get(variant.payloadType) : undefined;
+            return {
+                ...variant,
+                payloadType: resolveType(variant.payloadType, operationName, context, 'operation-object'),
+                payload: payload === undefined ? undefined : localizeType(payload, operationName, context, registry),
+            };
+        }),
     };
 };
 
@@ -626,6 +631,17 @@ const emitEnumClass = (writer: KotlinWriter, name: string, cases: string[], unkn
     });
 };
 
+/**
+ * A field as a constructor parameter, with the `@SerialName` a renamed field needs to keep its wire name.
+ */
+const constructorParamOf = (field: KotlinField, type: string, options: { serializable: boolean; overrides: boolean }): string => {
+    const renamed = options.serializable && (field.name !== field.wireName || KOTLIN_KEYWORDS.has(field.name));
+    const serialName = renamed ? `@SerialName(${stringLiteral(field.wireName)}) ` : '';
+    const deprecated = field.deprecated ? `${deprecatedAnnotation(field.deprecationMessage)} ` : '';
+    const declaration = options.overrides ? 'override val' : 'val';
+    return `${deprecated}${serialName}${declaration} ${escapeKeyword(field.name)}: ${optionalize(type, field.optional)}${defaultArgument(field)}`;
+};
+
 const emitDataClass = (
     writer: KotlinWriter,
     type: Extract<KotlinType, { kind: 'data-class' }>,
@@ -649,8 +665,6 @@ const emitDataClass = (
         type: context === undefined ? field.type : modelFieldTypeOf(field.type, modelPath, context, registry),
     }));
 
-    const needsSerialName = !hasFile && baseFields.some((field) => field.name !== field.wireName || KOTLIN_KEYWORDS.has(field.name));
-
     if (type.serialName !== undefined) {
         writer.line(`@SerialName(${stringLiteral(type.serialName)})`);
     }
@@ -658,16 +672,12 @@ const emitDataClass = (
         writer.line('@Serializable');
     }
 
-    const params = adjustedFields.map((field) => {
-        const typeExpression = optionalize(field.type, field.optional);
-        const defaultPart = defaultArgument(field);
-        const serialNameAnnotation =
-            needsSerialName && (field.name !== field.wireName || KOTLIN_KEYWORDS.has(field.name))
-                ? `@SerialName(${stringLiteral(field.wireName)}) `
-                : '';
-        const deprecatedPart = field.deprecated ? `${deprecatedAnnotation(field.deprecationMessage)} ` : '';
-        return `${deprecatedPart}${serialNameAnnotation}val ${escapeKeyword(field.name)}: ${typeExpression}${defaultPart}`;
-    });
+    const params = adjustedFields.map((field) =>
+        constructorParamOf(field, field.type, {
+            serializable: !hasFile,
+            overrides: false,
+        })
+    );
 
     const hasOwnedTypes = Array.from(ownedTypeMap.entries()).some(([, owner]) => owner === lookupName);
 
@@ -847,6 +857,8 @@ const modelFieldTypeOf = (typeName: string, modelPath: string, context: EmitCont
     return declaredElsewhere ? resolveType(typeName, undefined, context) : typeName;
 };
 
+type SealedVariant = KotlinSealedClass['variants'][number];
+
 const emitSealedClass = (
     writer: KotlinWriter,
     type: Extract<KotlinType, { kind: 'sealed-class' }>,
@@ -869,107 +881,97 @@ const emitSealedClass = (
         return;
     }
 
+    // A union declared on a route carries its payloads with the route's own type names.
+    const payloadOf = (variant: SealedVariant): Extract<KotlinType, { kind: 'data-class' }> | undefined => {
+        const payload = variant.payload ?? registry.get(variant.payloadType);
+        return payload?.kind === 'data-class' && payload.fields.length > 0 ? payload : undefined;
+    };
+
     // Fields every variant carries, reachable without a `when` first. The discriminator is
     // always one of them, so `call.name` reads straight off the interface.
-    // The registry prefixes a payload with its operation, e.g. `AssistantReplyToolCallCountWords`,
-    // while the variant carries the short name the emitted class uses.
-    const payloadFor = (payloadName: string): Extract<KotlinType, { kind: 'data-class' }> | undefined => {
-        const found =
-            registry.all().find((candidate) => candidate.name === payloadName) ??
-            registry.all().find((candidate) => candidate.name.endsWith(payloadName));
-        return found && found.kind === 'data-class' ? found : undefined;
-    };
-    const wrapped = nestedVariants.map((variant) => ({
-        variant,
-        payload: payloadFor(variant.payloadType),
-        inlined: (() => {
-            const candidate = registry.all().find((entry) => entry.name === variant.payloadType);
-            return !!candidate && candidate.kind === 'data-class' && candidate.fields.length > 0;
-        })(),
-    }));
+    const payloads = type.variants.map((variant) => (variant.nested ? payloadOf(variant) : undefined));
     const sharedFields =
-        wrapped.length > 0 && wrapped.every(({ payload, inlined }) => payload !== undefined && !inlined)
-            ? wrapped[0]!.payload!.fields.filter((field) =>
-                  wrapped.every(({ payload }) =>
+        payloads.length > 0 && payloads.every((payload) => payload !== undefined)
+            ? payloads[0]!.fields.filter((field) =>
+                  payloads.every((payload) =>
                       payload!.fields.some(
                           (other) => other.name === field.name && other.type === field.type && other.optional === field.optional
                       )
                   )
               )
             : [];
+    const isShared = (field: KotlinField): boolean => sharedFields.some((shared) => shared.wireName === field.wireName);
 
     // An unknown variant carries only its discriminator, so every other shared field may be missing.
     const sharedOptional = (field: { optional: boolean; wireName: string }) =>
         field.optional || (type.unknownCase && field.wireName !== type.discriminator);
+    const sharedTypeOf = (field: KotlinField): string =>
+        optionalize(ownedTypePath(field.type, ownedTypeMap, registry), sharedOptional(field));
+    const discriminatorField = sharedFields.find((field) => field.wireName === type.discriminator);
     writer.block(`sealed interface ${type.name}`, () => {
         for (const field of sharedFields) {
-            const typeExpression = optionalize(ownedTypePath(field.type, ownedTypeMap, registry), sharedOptional(field));
-            writer.line(`val ${escapeKeyword(field.name)}: ${typeExpression}`);
+            writer.line(`val ${escapeKeyword(field.name)}: ${sharedTypeOf(field)}`);
         }
         if (sharedFields.length > 0) writer.blank();
 
         for (const variant of nestedVariants) {
-            const payloadType = registry.all().find((candidate) => candidate.name === variant.payloadType);
+            const payload = payloadOf(variant);
             writer.line(`@SerialName(${stringLiteral(variant.literal)})`);
             writer.line('@Serializable');
-            const ownsNestedTypes = Array.from(ownedTypeMap.values()).includes(variant.payloadType);
-            const emitVariantBody = (): void => {
-                emitOwnedTypes(writer, variant.payloadType, ownedTypeMap, ownedTypeLookup, registry, false, context);
-            };
-            if (payloadType && payloadType.kind === 'data-class' && payloadType.fields.length > 0) {
-                const fields = payloadType.fields.filter((field) => field.wireName !== type.discriminator);
-                if (fields.length === 0) {
-                    writer.line(`data object ${variant.caseName} : ${type.name}`);
-                } else {
-                    const params = fields.map((field) => {
-                        const variantPath = registry.sealedVariantPath(variant.payloadType) ?? variant.payloadType;
-                        const fieldType =
-                            context === undefined
-                                ? (relativeOwnedPath(field.type, ownedTypeMap, variantPath, registry) ??
-                                  ownedTypePath(field.type, ownedTypeMap, registry))
-                                : modelFieldTypeOf(field.type, variantPath, context, registry);
-                        const typeExpression = optionalize(fieldType, field.optional);
-                        const defaultPart = defaultArgument(field);
-                        return `val ${escapeKeyword(field.name)}: ${typeExpression}${defaultPart}`;
-                    });
-                    if (params.length === 1) {
-                        writer.line(`data class ${variant.caseName}(${params[0]}) : ${type.name}`);
-                    } else {
-                        writer.line(`data class ${variant.caseName}(`);
-                        writer.indent(() => {
-                            for (let index = 0; index < params.length; index += 1) {
-                                const separator = index < params.length - 1 ? ',' : '';
-                                writer.line(`${params[index]}${separator}`);
-                            }
-                        });
-                        writer.line(`) : ${type.name}`);
-                    }
-                    if (ownsNestedTypes) {
-                        writer.appendToLastLine(' {');
-                        writer.indent(emitVariantBody);
-                        writer.line('}');
-                    }
-                }
-            } else if (sharedFields.length > 0) {
-                writer.block(
-                    `data class ${variant.caseName}(val value: ${ownedTypePath(variant.payloadType, ownedTypeMap, registry)}) : ${type.name}`,
-                    () => {
-                        for (const field of sharedFields) {
-                            const typeExpression = optionalize(ownedTypePath(field.type, ownedTypeMap, registry), field.optional);
-                            writer.line(
-                                `override val ${escapeKeyword(field.name)}: ${typeExpression} get() = value.${escapeKeyword(field.name)}`
-                            );
-                        }
-                    }
-                );
-            } else {
+            if (payload === undefined) {
                 writer.line(
                     `data class ${variant.caseName}(val value: ${ownedTypePath(variant.payloadType, ownedTypeMap, registry)}) : ${type.name}`
                 );
+                continue;
+            }
+            const fields = payload.fields.filter((field) => field.wireName !== type.discriminator);
+            if (fields.length === 0) {
+                writer.line(`data object ${variant.caseName} : ${type.name}`);
+            } else {
+                const variantPath = registry.sealedVariantPath(variant.payloadType) ?? variant.payloadType;
+                const params = fields.map((field) => {
+                    const fieldType =
+                        context === undefined
+                            ? (relativeOwnedPath(field.type, ownedTypeMap, variantPath, registry) ??
+                              ownedTypePath(field.type, ownedTypeMap, registry))
+                            : modelFieldTypeOf(field.type, variantPath, context, registry);
+                    return constructorParamOf(field, fieldType, {
+                        serializable: true,
+                        overrides: isShared(field),
+                    });
+                });
+                if (params.length === 1) {
+                    writer.line(`data class ${variant.caseName}(${params[0]}) : ${type.name}`);
+                } else {
+                    writer.line(`data class ${variant.caseName}(`);
+                    writer.indent(() => {
+                        for (let index = 0; index < params.length; index += 1) {
+                            const separator = index < params.length - 1 ? ',' : '';
+                            writer.line(`${params[index]}${separator}`);
+                        }
+                    });
+                    writer.line(`) : ${type.name}`);
+                }
+            }
+            const ownsNestedTypes = Array.from(ownedTypeMap.values()).includes(variant.payloadType);
+            if (discriminatorField !== undefined || ownsNestedTypes) {
+                writer.appendToLastLine(' {');
+                writer.indent(() => {
+                    if (discriminatorField !== undefined) {
+                        // A getter has no backing field, so the discriminator is never encoded twice.
+                        writer.line(
+                            `override val ${escapeKeyword(discriminatorField.name)}: ${sharedTypeOf(discriminatorField)} get() = ${stringLiteral(variant.literal)}`
+                        );
+                    }
+                    if (ownsNestedTypes) {
+                        emitOwnedTypes(writer, variant.payloadType, ownedTypeMap, ownedTypeLookup, registry, false, context);
+                    }
+                });
+                writer.line('}');
             }
         }
         if (type.unknownCase) {
-            emitUnknownVariant(writer, type, sharedFields, registry, ownedTypeMap);
+            emitUnknownVariant(writer, type, sharedFields, registry, ownedTypeMap, payloadOf);
         }
     });
 };
@@ -983,7 +985,8 @@ const emitUnknownVariant = (
     type: Extract<KotlinType, { kind: 'sealed-class' }>,
     sharedFields: readonly { name: string; type: string; optional: boolean; wireName: string }[],
     registry: TypeRegistry,
-    ownedTypeMap: Map<string, string>
+    ownedTypeMap: Map<string, string>,
+    payloadOf: (variant: SealedVariant) => KotlinType | undefined
 ): void => {
     const taken = new Set(type.variants.map((variant) => variant.caseName));
     let unknown = 'Unknown';
@@ -992,9 +995,7 @@ const emitUnknownVariant = (
 
     // How each variant is reached from inside the interface, and whether it wraps its payload in `value`.
     const cases = type.variants.map((variant) => {
-        const payload = registry.all().find((candidate) => candidate.name === variant.payloadType);
-        const inline = payload !== undefined && payload.kind === 'data-class' && payload.fields.length > 0;
-        const wrapped = variant.nested && !inline;
+        const wrapped = variant.nested && payloadOf(variant) === undefined;
         return {
             literal: stringLiteral(variant.literal),
             className: variant.nested ? variant.caseName : ownedTypePath(variant.payloadType, ownedTypeMap, registry),
@@ -2344,9 +2345,9 @@ const emitClient = (
             }
 
             for (const method of allMethods) {
-                const localTypes = (typesByOperation.get(method.operationName) ?? []).map((type) =>
-                    localizeType(type, method.operationName, context)
-                );
+                const localTypes = (typesByOperation.get(method.operationName) ?? [])
+                    .filter((type) => !registry.isSealedVariantPayload(type.name))
+                    .map((type) => localizeType(type, method.operationName, context, registry));
                 writer.blank();
                 writer.block(`object ${method.operationName}`, () => {
                     emitTypes(writer, localTypes, undefined, undefined, registry);

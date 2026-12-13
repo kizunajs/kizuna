@@ -288,6 +288,39 @@ class APIClientTest {
     }
 
     @Test
+    fun testSetStatusSendsAndReadsTheUnionDeclaredOnTheRoute() = runTest {
+        val response = client.users.setStatus {
+            params(
+                id = API.UserId("1"),
+            ).body(
+                payload = APIClient.UsersSetStatus.Input.Away(
+                    message = "On holiday",
+                    until = "2026-12-28",
+                ),
+            )
+        }
+        val status = response.body
+        assertIs<APIClient.UsersSetStatus.Response.Away>(status)
+        assertEquals("away", status.kind)
+        assertEquals("On holiday", status.message)
+        assertEquals("2026-12-28", status.until)
+    }
+
+    @Test
+    fun testSetStatusSendsAVariantWithOnlySharedFields() = runTest {
+        val response = client.users.setStatus {
+            params(
+                id = API.UserId("1"),
+            ).body(
+                payload = APIClient.UsersSetStatus.Input.Available(
+                    message = "At my desk",
+                ),
+            )
+        }
+        assertEquals(APIClient.UsersSetStatus.Response.Available(message = "At my desk"), response.body)
+    }
+
+    @Test
     fun testListEventsEnumQuerySerializesRawValue() = runTest {
         val response = client.notifications.listEvents {
             query(
@@ -488,23 +521,17 @@ class APIClientTest {
         val events = listOf(
             APIClient.AssistantReply.Event.ToolCall(
                 APIClient.AssistantReply.ToolCall.CountWords(
-                    APIClient.AssistantReply.ToolCallCountWords(
-                        id = "toolu_01",
-                        name = "countWords",
-                        input =
-                            APIClient.AssistantReply.ToolCallCountWordsInput(
-                                body = APIClient.AssistantReply.ToolCallCountWordsInputBody(text = "one two three")
-                            ),
-                    )
+                    id = "toolu_01",
+                    input =
+                        APIClient.AssistantReply.ToolCallCountWordsInput(
+                            body = APIClient.AssistantReply.ToolCallCountWordsInputBody(text = "one two three")
+                        ),
                 )
             ),
             APIClient.AssistantReply.Event.ToolResult(
                 APIClient.AssistantReply.ToolResult.CountWords(
-                    APIClient.AssistantReply.ToolResultCountWords(
-                        id = "toolu_01",
-                        name = "countWords",
-                        output = APIClient.AssistantReply.ToolResultCountWordsOutput(words = 3),
-                    )
+                    id = "toolu_01",
+                    output = APIClient.AssistantReply.ToolResultCountWordsOutput(words = 3),
                 )
             ),
         )
@@ -516,7 +543,42 @@ class APIClientTest {
 
         val result = tracked[0].result
         assertTrue(result is APIClient.AssistantReply.ToolResult.CountWords)
-        assertEquals(3, result.value.output.words)
+        assertEquals(3, result.output.words)
+    }
+
+    @Test
+    fun testToolCallEncodesItsFieldsBesideTheName() {
+        val call = APIClient.AssistantReply.ToolCall.CountWords(
+            id = "toolu_01",
+            input =
+                APIClient.AssistantReply.ToolCallCountWordsInput(
+                    body = APIClient.AssistantReply.ToolCallCountWordsInputBody(text = "one two three")
+                ),
+        )
+        val encoded = Json.encodeToString<APIClient.AssistantReply.ToolCall>(call)
+        assertEquals("""{"name":"countWords","id":"toolu_01","input":{"body":{"text":"one two three"}}}""", encoded)
+        assertEquals(call, Json.decodeFromString<APIClient.AssistantReply.ToolCall>(encoded))
+    }
+
+    @Test
+    fun testAssistantChatDecodesToolCallsFromTheStream() = runTest {
+        val baseUrl = System.getenv("API_BASE_URL") ?: "http://localhost:8765"
+        val signedIn = APIClient(baseUrl = baseUrl, requestInterceptor = { request -> request.header("Authorization", "Bearer tok_ada") })
+        val result = signedIn.assistant.chat {
+            body(
+                prompt = "what are my notes",
+            )
+        }
+        val events = result.body.toList()
+
+        val call = events.filterIsInstance<APIClient.AssistantChat.Event.ToolCall>().single().data
+        assertIs<APIClient.AssistantChat.ToolCall.Notes_list>(call)
+        assertEquals("notes.list", call.name)
+
+        val tracked = APIClient.AssistantChat.readToolCalls(events)
+        assertEquals(listOf(call.id), tracked.map { it.id })
+        assertEquals(APIClient.AssistantChat.ToolCallRecord.State.Done, tracked[0].state)
+        assertIs<APIClient.AssistantChat.ToolResult.Notes_list>(tracked[0].result)
     }
 
     @Test

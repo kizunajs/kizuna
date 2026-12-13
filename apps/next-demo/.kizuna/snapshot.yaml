@@ -786,6 +786,75 @@ routes:
             optional: false
             schema:
               kind: string
+  users.setStatus:
+    method: PUT
+    path: /users/:id/status
+    statuses:
+      - 200
+    deprecated: false
+    body:
+      kind: union
+      options:
+        - kind: object
+          fields:
+            kind:
+              optional: false
+              schema:
+                kind: enum
+                values:
+                  - available
+            message:
+              optional: false
+              schema:
+                kind: string
+        - kind: object
+          fields:
+            kind:
+              optional: false
+              schema:
+                kind: enum
+                values:
+                  - away
+            message:
+              optional: false
+              schema:
+                kind: string
+            until:
+              optional: false
+              schema:
+                kind: string
+    responses:
+      "200":
+        kind: union
+        options:
+          - kind: object
+            fields:
+              kind:
+                optional: false
+                schema:
+                  kind: enum
+                  values:
+                    - available
+              message:
+                optional: false
+                schema:
+                  kind: string
+          - kind: object
+            fields:
+              kind:
+                optional: false
+                schema:
+                  kind: enum
+                  values:
+                    - away
+              message:
+                optional: false
+                schema:
+                  kind: string
+              until:
+                optional: false
+                schema:
+                  kind: string
   users.archiveUser:
     method: POST
     path: /users/:id/archive

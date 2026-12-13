@@ -78,6 +78,10 @@ export interface KotlinSealedClass {
         payloadType: string;
         // Anonymous members nest inside the interface; named models emit top-level.
         nested: boolean;
+        /**
+         * The variant's fields, with types named as they read inside the route that declares the union.
+         */
+        payload?: KotlinType;
     }>;
     /**
      * Decode a discriminator no variant matches as `Unknown` instead of throwing.
