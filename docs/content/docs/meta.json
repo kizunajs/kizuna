@@ -27,6 +27,7 @@
         "openapi",
         "mcp",
         "resend",
+        "push-notifications",
         "---Tooling---",
         "cli",
         "eslint",

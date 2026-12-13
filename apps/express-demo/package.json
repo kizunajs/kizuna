@@ -19,6 +19,7 @@
     "@kizunajs/fetch": "workspace:*",
     "@kizunajs/mcp": "workspace:*",
     "@kizunajs/openapi": "workspace:*",
+    "@kizunajs/push-notifications": "workspace:*",
     "@kizunajs/resend": "workspace:*",
     "express": "catalog:",
     "kizunajs": "workspace:*",

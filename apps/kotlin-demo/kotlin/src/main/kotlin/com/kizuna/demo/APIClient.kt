@@ -357,6 +357,36 @@ object API {
         )
     }
 
+    /** A phone or tablet that gets push notifications. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @JsonClassDiscriminator("provider")
+    @Serializable
+    sealed interface PushDevice {
+        val provider: String
+        val token: String
+
+        @SerialName("apns")
+        @Serializable
+        data class Apns(
+            override val token: String,
+            val environment: Environment,
+            val bundleId: String
+        ) : PushDevice {
+            override val provider: String get() = "apns"
+
+            @Serializable
+            enum class Environment(override val wireValue: String) : KizunaQueryValue {
+                @SerialName("sandbox") SANDBOX("sandbox"),
+                @SerialName("production") PRODUCTION("production")
+            }
+        }
+        @SerialName("fcm")
+        @Serializable
+        data class Fcm(override val token: String) : PushDevice {
+            override val provider: String get() = "fcm"
+        }
+    }
+
     @Serializable
     @JvmInline
     value class UserId(val value: String) {
@@ -2127,6 +2157,39 @@ class APIClient(private val baseUrl: String, requestContext: RequestContext = Re
         }
     }
 
+    object DevicesRegisterDevice {
+
+        data class Body(val payload: API.PushDevice)
+
+        sealed interface Args {
+            val body: Body
+        }
+
+        object Scope {
+            fun body(payload: API.PushDevice): AfterBody = AfterBody(body = Body(payload = payload))
+        }
+
+        class AfterBody internal constructor(override val body: Body) : Args
+
+        sealed class Failure(message: String? = null) : Exception(message) {
+            data class Unauthorized(val body: API.GuardDenial) : Failure()
+            data class Forbidden(val body: API.GuardDenial) : Failure()
+            data class BadRequest(val body: APIClient.ValidationError) : Failure()
+            class Unexpected(val statusCode: Int, val data: ByteArray) : Failure("Unexpected status $statusCode")
+            class Decoding(override val cause: Throwable, val statusCode: Int, val data: ByteArray) : Failure(cause.message)
+        }
+    }
+
+    object DevicesSendTestNotification {
+
+        sealed class Failure(message: String? = null) : Exception(message) {
+            data class Unauthorized(val body: API.GuardDenial) : Failure()
+            data class Forbidden(val body: API.GuardDenial) : Failure()
+            class Unexpected(val statusCode: Int, val data: ByteArray) : Failure("Unexpected status $statusCode")
+            class Decoding(override val cause: Throwable, val statusCode: Int, val data: ByteArray) : Failure(cause.message)
+        }
+    }
+
     val users = APIUsersClient(client, baseUrl, json, requestContextHeaders, requestInterceptor, responseInterceptor, retry, reconnect)
 
     val health = APIHealthClient(client, baseUrl, json, requestContextHeaders, requestInterceptor, responseInterceptor, retry, reconnect)
@@ -2144,6 +2207,8 @@ class APIClient(private val baseUrl: String, requestContext: RequestContext = Re
     val newsletter = APINewsletterClient(client, baseUrl, json, requestContextHeaders, requestInterceptor, responseInterceptor, retry, reconnect)
 
     val photos = APIPhotosClient(client, baseUrl, json, requestContextHeaders, requestInterceptor, responseInterceptor, retry, reconnect)
+
+    val devices = APIDevicesClient(client, baseUrl, json, requestContextHeaders, requestInterceptor, responseInterceptor, retry, reconnect)
 }
 
 class APIUsersClient(private val client: OkHttpClient, private val baseUrl: String, private val json: Json, private val requestContextHeaders: Map<String, String>, private val requestInterceptor: (suspend (Request.Builder) -> Unit)?, private val responseInterceptor: (suspend (Request, Response) -> Unit)?, private val retry: APIClient.RetryPolicy?, private val reconnect: APIClient.ReconnectPolicy?) {
@@ -4126,6 +4191,85 @@ class APIPhotosClient(private val client: OkHttpClient, private val baseUrl: Str
                     throw APIClient.PhotosSetCoverPhoto.Failure.BadRequest(body = payload)
                 }
                 else -> throw APIClient.PhotosSetCoverPhoto.Failure.Unexpected(statusCode = statusCode, data = data)
+            }
+        }
+    }
+}
+
+class APIDevicesClient(private val client: OkHttpClient, private val baseUrl: String, private val json: Json, private val requestContextHeaders: Map<String, String>, private val requestInterceptor: (suspend (Request.Builder) -> Unit)?, private val responseInterceptor: (suspend (Request, Response) -> Unit)?, private val retry: APIClient.RetryPolicy?, private val reconnect: APIClient.ReconnectPolicy?) {
+
+    /** Register this device for push notifications */
+    @Throws(APIClient.DevicesRegisterDevice.Failure::class)
+    suspend fun registerDevice(build: APIClient.DevicesRegisterDevice.Scope.() -> APIClient.DevicesRegisterDevice.Args) {
+        val args = APIClient.DevicesRegisterDevice.Scope.build()
+        val body = args.body
+        val path = "/me/devices"
+        val urlBuilder = Kizuna.resolveUrl(baseUrl, path)
+        val requestBody: RequestBody
+        requestBody = json.encodeToString(body.payload).toRequestBody("application/json".toMediaType())
+        var requestBuilder = Request.Builder()
+            .url(urlBuilder.build())
+            .method("POST", requestBody)
+        for ((name, value) in requestContextHeaders) requestBuilder = requestBuilder.header(name, value)
+        requestInterceptor?.invoke(requestBuilder)
+        val httpResponse = Kizuna.send(client, requestBuilder.build(), retry)
+        httpResponse.use {
+            responseInterceptor?.invoke(requestBuilder.build(), httpResponse)
+            val data = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { httpResponse.body?.bytes() ?: ByteArray(0) }
+            when (val statusCode = httpResponse.code) {
+                204 -> {}
+                401 -> {
+                    val payload = try {
+                        json.decodeFromString<API.GuardDenial>(data.decodeToString())
+                    } catch (error: Exception) { throw APIClient.DevicesRegisterDevice.Failure.Decoding(error, statusCode, data) }
+                    throw APIClient.DevicesRegisterDevice.Failure.Unauthorized(body = payload)
+                }
+                403 -> {
+                    val payload = try {
+                        json.decodeFromString<API.GuardDenial>(data.decodeToString())
+                    } catch (error: Exception) { throw APIClient.DevicesRegisterDevice.Failure.Decoding(error, statusCode, data) }
+                    throw APIClient.DevicesRegisterDevice.Failure.Forbidden(body = payload)
+                }
+                400 -> {
+                    val payload = try {
+                        json.decodeFromString<APIClient.ValidationError>(data.decodeToString())
+                    } catch (error: Exception) { throw APIClient.DevicesRegisterDevice.Failure.Decoding(error, statusCode, data) }
+                    throw APIClient.DevicesRegisterDevice.Failure.BadRequest(body = payload)
+                }
+                else -> throw APIClient.DevicesRegisterDevice.Failure.Unexpected(statusCode = statusCode, data = data)
+            }
+        }
+    }
+
+    /** Send a test notification to every device you registered */
+    @Throws(APIClient.DevicesSendTestNotification.Failure::class)
+    suspend fun sendTestNotification() {
+        val path = "/me/devices/test-notification"
+        val urlBuilder = Kizuna.resolveUrl(baseUrl, path)
+        var requestBuilder = Request.Builder()
+            .url(urlBuilder.build())
+            .method("POST", ByteArray(0).toRequestBody(null))
+        for ((name, value) in requestContextHeaders) requestBuilder = requestBuilder.header(name, value)
+        requestInterceptor?.invoke(requestBuilder)
+        val httpResponse = Kizuna.send(client, requestBuilder.build(), retry)
+        httpResponse.use {
+            responseInterceptor?.invoke(requestBuilder.build(), httpResponse)
+            val data = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { httpResponse.body?.bytes() ?: ByteArray(0) }
+            when (val statusCode = httpResponse.code) {
+                204 -> {}
+                401 -> {
+                    val payload = try {
+                        json.decodeFromString<API.GuardDenial>(data.decodeToString())
+                    } catch (error: Exception) { throw APIClient.DevicesSendTestNotification.Failure.Decoding(error, statusCode, data) }
+                    throw APIClient.DevicesSendTestNotification.Failure.Unauthorized(body = payload)
+                }
+                403 -> {
+                    val payload = try {
+                        json.decodeFromString<API.GuardDenial>(data.decodeToString())
+                    } catch (error: Exception) { throw APIClient.DevicesSendTestNotification.Failure.Decoding(error, statusCode, data) }
+                    throw APIClient.DevicesSendTestNotification.Failure.Forbidden(body = payload)
+                }
+                else -> throw APIClient.DevicesSendTestNotification.Failure.Unexpected(statusCode = statusCode, data = data)
             }
         }
     }

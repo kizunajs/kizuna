@@ -50,24 +50,25 @@ Follow the [quickstart](https://kizunajs.com/docs/quickstart), which goes from a
 
 ## Packages
 
-| Package                    | Description                                        |
-| -------------------------- | -------------------------------------------------- |
-| `kizunajs`                 | Route declaration, validation, and the adapter API |
-| `@kizunajs/fetch`          | Fetch client generation                            |
-| `@kizunajs/tanstack-query` | TanStack Query client                              |
-| `@kizunajs/express`        | Express adapter                                    |
-| `@kizunajs/fastify`        | Fastify adapter                                    |
-| `@kizunajs/hono`           | Hono adapter                                       |
-| `@kizunajs/next`           | Next.js App Router adapter                         |
-| `@kizunajs/openapi`        | OpenAPI generation                                 |
-| `@kizunajs/swift`          | Swift client generation                            |
-| `@kizunajs/kotlin`         | Kotlin client generation                           |
-| `@kizunajs/mcp`            | MCP endpoint for AI assistants                     |
-| `@kizunajs/resend`         | Email, newsletters and webhooks through Resend     |
-| `@kizunajs/pgmq`           | pgmq job transport                                 |
-| `@kizunajs/jwt`            | JWT verification for guards                        |
-| `@kizunajs/eslint-plugin`  | ESLint rules                                       |
-| `@kizunajs/cli`            | Command line tooling                               |
+| Package                        | Description                                        |
+| ------------------------------ | -------------------------------------------------- |
+| `kizunajs`                     | Route declaration, validation, and the adapter API |
+| `@kizunajs/fetch`              | Fetch client generation                            |
+| `@kizunajs/tanstack-query`     | TanStack Query client                              |
+| `@kizunajs/express`            | Express adapter                                    |
+| `@kizunajs/fastify`            | Fastify adapter                                    |
+| `@kizunajs/hono`               | Hono adapter                                       |
+| `@kizunajs/next`               | Next.js App Router adapter                         |
+| `@kizunajs/openapi`            | OpenAPI generation                                 |
+| `@kizunajs/swift`              | Swift client generation                            |
+| `@kizunajs/kotlin`             | Kotlin client generation                           |
+| `@kizunajs/mcp`                | MCP endpoint for AI assistants                     |
+| `@kizunajs/resend`             | Email, newsletters and webhooks through Resend     |
+| `@kizunajs/push-notifications` | Push notifications to iPhone and Android apps      |
+| `@kizunajs/pgmq`               | pgmq job transport                                 |
+| `@kizunajs/jwt`                | JWT verification for guards                        |
+| `@kizunajs/eslint-plugin`      | ESLint rules                                       |
+| `@kizunajs/cli`                | Command line tooling                               |
 
 ## License
 

@@ -5,11 +5,13 @@ import { swiftClient } from '@kizunajs/swift';
 import { expressAdapter } from '@kizunajs/express';
 import { mcpPlugin } from '@kizunajs/mcp';
 import { openApiPlugin } from '@kizunajs/openapi';
+import { pushNotificationsPlugin } from '@kizunajs/push-notifications';
 import { resendPlugin } from '@kizunajs/resend';
 import { GuardSchema, analytics, jobs, routes, user, member, inviteToken, scheduler } from '@kizunajs-demo/shared';
 import { groups } from './src/groups';
 import { diagnostics } from './src/routes/diagnostics';
 import { contact } from './src/routes/contact';
+import { devices } from './src/routes/devices';
 import { newsletter } from './src/routes/newsletter';
 import { photos } from './src/routes/photos';
 import { emailPlugin } from './src/plugins/email';
@@ -18,7 +20,7 @@ import { resendEvents } from './src/resend-events';
 /**
  * The shared routes every demo serves, plus the ones only this demo can answer.
  */
-const served = [...routes, diagnostics, contact, newsletter, photos];
+const served = [...routes, diagnostics, contact, newsletter, photos, devices];
 
 export default defineConfig({
     adapter: expressAdapter(),
@@ -102,6 +104,13 @@ export default defineConfig({
             },
             webhookSecret: process.env.RESEND_WEBHOOK_SECRET ?? 'whsec_ZGVtbw==',
             on: resendEvents,
+        }),
+        pushNotificationsPlugin({
+            fcm: process.env.FCM_SERVICE_ACCOUNT
+                ? {
+                      serviceAccount: process.env.FCM_SERVICE_ACCOUNT,
+                  }
+                : undefined,
         }),
     ],
 });
