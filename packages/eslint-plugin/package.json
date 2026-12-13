@@ -1,6 +1,6 @@
 {
   "name": "@kizunajs/eslint-plugin",
-  "version": "2.0.0-beta.57",
+  "version": "2.0.0-beta.58",
   "description": "ESLint rules for Kizuna.js",
   "keywords": [
     "kizunajs",
