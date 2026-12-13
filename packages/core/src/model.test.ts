@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { readMetaDescription, readMetaExtensible, readMetaId } from './generator.js';
 import { Kizuna } from './kizuna.js';
+import { defineConfig } from './define-config.js';
+import { definePlugin, route } from './plugin.js';
+
+const k = new Kizuna();
 
 describe('Kizuna.model', () => {
     it('marks an enum or a discriminated union extensible', () => {
@@ -152,5 +156,115 @@ describe('Kizuna.model', () => {
             }),
         });
         expect(readMetaId(Article.refine((article) => article.title.length > 0))).toBeUndefined();
+    });
+});
+
+describe('defineConfig: model titles', () => {
+    const TaskSchema = Kizuna.model({
+        title: 'Task',
+        schema: z.object({
+            id: z.string(),
+            title: z.string(),
+        }),
+    });
+
+    const ArchivedTaskSchema = Kizuna.model({
+        title: 'Task',
+        schema: z.object({
+            id: z.string(),
+            done: z.boolean(),
+        }),
+    });
+
+    const taskRoute = (path: `/${string}`, schema: z.ZodType) =>
+        k.route({
+            method: 'GET',
+            path,
+            responses: {
+                200: schema,
+            },
+        });
+
+    it('throws when two models share a title', () => {
+        expect(() =>
+            defineConfig({
+                routes: [
+                    {
+                        tasks: k.routes({
+                            getTask: taskRoute('/tasks/:id', TaskSchema),
+                            getArchivedTask: taskRoute('/archive/:id', ArchivedTaskSchema),
+                        }),
+                    },
+                ],
+            })
+        ).toThrowError(
+            'Two models are titled "Task", one used by "tasks.getTask" and another by "tasks.getArchivedTask". Give each its own title.'
+        );
+    });
+
+    it('throws when one route uses both', () => {
+        expect(() =>
+            defineConfig({
+                routes: [
+                    {
+                        listTasks: taskRoute(
+                            '/tasks',
+                            z.object({
+                                open: z.array(TaskSchema),
+                                archived: z.array(ArchivedTaskSchema),
+                            })
+                        ),
+                    },
+                ],
+            })
+        ).toThrowError('Two models are titled "Task", both used by "listTasks". Give each its own title.');
+    });
+
+    it('accepts one model used by many routes, copies included', () => {
+        expect(() =>
+            defineConfig({
+                routes: [
+                    {
+                        getTask: taskRoute('/tasks/:id', TaskSchema),
+                        listTasks: taskRoute('/tasks', z.array(TaskSchema.describe('A task on the board'))),
+                    },
+                ],
+            })
+        ).not.toThrow();
+    });
+
+    it("throws when a plugin's model shares a title with the app's", () => {
+        const archivePlugin = definePlugin({
+            slug: 'archive',
+            setup: () => ({
+                routes: {
+                    receiveTask: route({
+                        method: 'POST',
+                        path: '/archive/tasks',
+                        auth: false,
+                        body: ArchivedTaskSchema,
+                        responses: {
+                            204: z.void(),
+                        },
+                    }).handler(() => ({
+                        status: 204,
+                        body: undefined,
+                    })),
+                },
+            }),
+        });
+
+        expect(() =>
+            defineConfig({
+                routes: [
+                    {
+                        getTask: taskRoute('/tasks/:id', TaskSchema),
+                    },
+                ],
+                plugins: [archivePlugin()],
+            })
+        ).toThrowError(
+            'Two models are titled "Task", one used by "getTask" and another by "archive.receiveTask". Give each its own title.'
+        );
     });
 });

@@ -26,6 +26,7 @@ import { RESOLVER } from './request-context-builder.js';
 import { buildApi, type Api } from './api.js';
 import type { ConfigTypes, DiffSettings, GeneratedFile } from './config.js';
 import { assertConfigExtensions } from './config-extension.js';
+import { assertModelTitlesUnique } from './model.js';
 
 /**
  * Kizuna sends the guard body itself when a route's `requires` turns a caller
@@ -526,6 +527,7 @@ export const defineConfig = <
     assertValidCache(routes);
     assertValidCache(pluginRoutes);
     assertValidViews(routes);
+    assertModelTitlesUnique([...flattenRoutes(routes), ...flattenRoutes(pluginRoutes)]);
 
     const contract = buildApiDefinition({
         routes,

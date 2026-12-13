@@ -150,6 +150,41 @@ describe('walkApi', () => {
 
         expect(visited).toEqual(['Author: The person who wrote an article']);
     });
+
+    it('finds a model whose title a schema made later took', () => {
+        const ReportSchema = Kizuna.model({
+            title: 'Report',
+            schema: z.object({
+                total: z.int(),
+            }),
+        });
+        const { api: reportsApi } = defineConfig({
+            routes: [
+                {
+                    getReport: k.route({
+                        method: 'GET',
+                        path: '/reports/:id',
+                        responses: {
+                            200: ReportSchema,
+                        },
+                    }),
+                },
+            ],
+        });
+        Kizuna.model({
+            title: 'Report',
+            schema: z.object({
+                rows: z.array(z.string()),
+            }),
+        });
+        const visited: z.core.$ZodType[] = [];
+        walkApi(reportsApi, {
+            processModel: ({ schema }) => visited.push(schema),
+            finalize: () => undefined,
+        });
+
+        expect(visited).toEqual([ReportSchema]);
+    });
 });
 
 const routeListClient = defineClient({

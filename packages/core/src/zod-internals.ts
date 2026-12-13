@@ -330,6 +330,35 @@ export const readModelSchema = (schema: z.core.$ZodType): z.core.$ZodType | unde
     return undefined;
 };
 
+const isSchema = (value: unknown): value is z.core.$ZodType =>
+    typeof value === 'object' && value !== null && '_zod' in value && typeof (value as z.core.$ZodType)._zod?.def?.type === 'string';
+
+/**
+ * Every `Kizuna.model` reachable from a value, found by walking its schemas and
+ * whatever plain objects and lists hold them.
+ */
+export const findModels = (value: unknown): Set<z.core.$ZodType> => {
+    const found = new Set<z.core.$ZodType>();
+    const seen = new Set<unknown>();
+    const visit = (current: unknown): void => {
+        if (typeof current !== 'object' || current === null || seen.has(current)) return;
+        seen.add(current);
+        if (isSchema(current)) {
+            const model = readModelSchema(current);
+            if (model !== undefined) found.add(model);
+            const def = current._zod.def as unknown as Record<string, unknown>;
+            for (const [key, child] of Object.entries(def)) {
+                if (key === 'checks') continue;
+                visit(key === 'getter' && typeof child === 'function' ? (child as () => unknown)() : child);
+            }
+            return;
+        }
+        for (const child of Array.isArray(current) ? current : Object.values(current)) visit(child);
+    };
+    visit(value);
+    return found;
+};
+
 /**
  * Returns a `Kizuna.model` schema's `id` metadata, or undefined.
  */

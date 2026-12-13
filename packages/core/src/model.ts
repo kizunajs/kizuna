@@ -1,5 +1,6 @@
 import type { z } from 'zod';
-import { markModelSchema, readDefType, readDiscriminatedUnion } from './zod-internals.js';
+import type { RouteDefinition } from './types.js';
+import { findModels, markModelSchema, readDefType, readDiscriminatedUnion, readMetaId } from './zod-internals.js';
 
 const isEnumOrUnion = (schema: z.ZodType): boolean => readDefType(schema) === 'enum' || readDiscriminatedUnion(schema) !== undefined;
 
@@ -55,4 +56,30 @@ export const createModel = <T extends z.ZodType>(options: ModelOptions<T>): T =>
     }) as T;
     markModelSchema(model);
     return model;
+};
+
+/**
+ * Throws when two different models share a title, since every client names a
+ * model's type after its title and would write only one of them.
+ */
+export const assertModelTitlesUnique = (routes: ReadonlyArray<{ route: RouteDefinition; routeKey: string }>): void => {
+    const titled = new Map<string, { model: z.core.$ZodType; routeKey: string }>();
+    for (const { route, routeKey } of routes) {
+        for (const model of findModels(route)) {
+            const title = readMetaId(model);
+            if (title === undefined) continue;
+            const first = titled.get(title);
+            if (first === undefined) {
+                titled.set(title, {
+                    model,
+                    routeKey,
+                });
+                continue;
+            }
+            if (first.model === model) continue;
+            const where =
+                first.routeKey === routeKey ? `both used by "${routeKey}"` : `one used by "${first.routeKey}" and another by "${routeKey}"`;
+            throw new Error(`Two models are titled "${title}", ${where}. Give each its own title.`);
+        }
+    }
 };
