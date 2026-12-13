@@ -35,6 +35,10 @@ export interface KotlinField {
      * A query field that travels as one JSON text because it is not a value or a list of values.
      */
     json?: boolean;
+    /**
+     * A response header whose text is its value as a string. A number or a boolean is parsed from the text.
+     */
+    isString?: boolean;
 }
 
 export interface KotlinDataClass {

@@ -234,6 +234,7 @@ class APIClientTest {
             )
         }
         assertTrue(response.body.users.size >= 0)
+        assertTrue(response.headers.xTotalCount >= 1)
     }
 
     @Test

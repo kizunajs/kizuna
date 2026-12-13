@@ -67,12 +67,13 @@ export const db = {
         search: async (
             query: string,
             { cursor = 0, limit = 20 }: { cursor?: number; limit?: number } = {}
-        ): Promise<{ users: User[]; nextCursor: number | null }> => {
+        ): Promise<{ users: User[]; nextCursor: number | null; total: number }> => {
             const matches = Array.from(users.values()).filter((user) => user.name.toLowerCase().includes(query.toLowerCase()));
             const page = matches.slice(cursor, cursor + limit);
             return {
                 users: page,
                 nextCursor: cursor + page.length < matches.length ? cursor + page.length : null,
+                total: matches.length,
             };
         },
         create: async (user: User): Promise<User> => {

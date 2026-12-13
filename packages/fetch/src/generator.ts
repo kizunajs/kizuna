@@ -6,6 +6,7 @@ import {
     isJsonMediaType,
     isStreamResponse,
     isVoidSchema,
+    readDef,
     readObjectShape,
     resolveResponseBody,
     resolveResponseContentType,
@@ -218,11 +219,7 @@ const emitRoute = (routeKey: string, key: string, route: RouteDefinition, collec
 
     const tableEntries = [`method: '${route.method}'`, `path: '${route.path}'`];
     if (route.contentType) tableEntries.push(`contentType: '${route.contentType}'`);
-    const responses = Object.entries(route.responses).map(([status, response]) =>
-        isStreamResponse(response)
-            ? `${status}: { stream: true, contentType: '${streamContentType(response)}' }`
-            : `${status}: ${readEntry(response)}`
-    );
+    const responses = Object.entries(route.responses).map(([status, response]) => `${status}: ${responseEntry(response)}`);
     // The runtime and its wrappers read the table alone, so it lists the 400 the types add.
     if (validationBody && !declaredBadRequest) responses.push('400: {}');
     tableEntries.push(`responses: {\n${indent(responses.map((entry) => `${entry},`).join('\n'))}\n}`);
@@ -241,11 +238,37 @@ const emitRoute = (routeKey: string, key: string, route: RouteDefinition, collec
  * How the client reads a body that does not stream: as bytes for a binary schema, as text for any other media type than
  * JSON, as JSON otherwise.
  */
-const readEntry = (response: ResponseDefinition): string => {
+const readModeOf = (response: ResponseDefinition): 'bytes' | 'text' | undefined => {
     const schema = resolveResponseBody(response);
-    if (schema && isBinarySchema(schema)) return `{ read: 'bytes' }`;
+    if (schema && isBinarySchema(schema)) return 'bytes';
     const contentType = resolveResponseContentType(response);
-    return contentType !== undefined && !isJsonMediaType(contentType) ? `{ read: 'text' }` : '{}';
+    return contentType !== undefined && !isJsonMediaType(contentType) ? 'text' : undefined;
+};
+
+/**
+ * The headers of a response that hold a number or a boolean, by lowercase name.
+ */
+const parsedHeadersOf = (response: ResponseDefinition): [string, 'number' | 'boolean'][] => {
+    const schema = resolveResponseHeaders(response);
+    return Object.entries((schema && readObjectShape(schema)) ?? {}).flatMap(([name, field]): [string, 'number' | 'boolean'][] => {
+        const type = readDef(unwrapOptionalWrappers(field).inner).type;
+        return type === 'number' || type === 'boolean' ? [[name.toLowerCase(), type]] : [];
+    });
+};
+
+const responseEntry = (response: ResponseDefinition): string => {
+    const entries: string[] = [];
+    if (isStreamResponse(response)) {
+        entries.push('stream: true', `contentType: '${streamContentType(response)}'`);
+    } else {
+        const read = readModeOf(response);
+        if (read) entries.push(`read: '${read}'`);
+    }
+    const parsed = parsedHeadersOf(response);
+    if (parsed.length > 0) {
+        entries.push(`headers: { ${parsed.map(([name, kind]) => `'${name}': '${kind}'`).join(', ')} }`);
+    }
+    return entries.length > 0 ? `{ ${entries.join(', ')} }` : '{}';
 };
 
 const isRoute = (value: unknown): value is RouteDefinition =>

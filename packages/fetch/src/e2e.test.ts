@@ -115,6 +115,12 @@ describe('end-to-end: response headers', () => {
         expect(result.status).toBe(200);
         expect(result.headers['x-request-id']).toBe('trace-e2e-999');
     });
+
+    it('reads a number and a boolean header as the types they declare', async () => {
+        const result = await client.users.searchUsers();
+        expect(result.headers['x-total-count']).toBe(42);
+        expect(result.headers['x-has-more']).toBe(true);
+    });
 });
 
 describe('end-to-end: typed client → secured Express route', () => {

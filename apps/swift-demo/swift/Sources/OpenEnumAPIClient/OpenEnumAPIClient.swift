@@ -1153,9 +1153,15 @@ public final class OpenEnumAPIClient: Sendable {
 
         public struct Result: Sendable {
             public let body: Response
+            public let headers: Headers
 
-            public init(body: Response) {
+            public struct Headers: Sendable {
+                public let xTotalCount: Int
+            }
+
+            public init(body: Response, headers: Headers) {
                 self.body = body
+                self.headers = headers
             }
         }
 
@@ -1206,7 +1212,7 @@ public final class OpenEnumAPIClient: Sendable {
             public let headers: Headers
 
             public struct Headers: Sendable {
-                public let xRequestId: String?
+                public let xRequestId: String
             }
 
             public init(body: OpenEnumAPI.User, headers: Headers) {
@@ -4482,7 +4488,7 @@ public struct OpenEnumAPIUsersClient: Sendable {
         }
     }
 
-    /// Search users, required coerced limit and cursor
+    /// Search users, required coerced limit and cursor, and the match count in a number response header
     public func searchUsers(_ query: OpenEnumAPIClient.UsersSearchUsers.Query) async throws(OpenEnumAPIClient.UsersSearchUsers.Failure) -> OpenEnumAPIClient.UsersSearchUsers.Result {
         let path = "/users/search"
         var queryItems: [URLQueryItem] = []
@@ -4493,11 +4499,12 @@ public struct OpenEnumAPIUsersClient: Sendable {
         var request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: client.timeout)
         request.httpMethod = "GET"
         for (name, value) in client.requestContextHeaders { request.setValue(value, forHTTPHeaderField: name) }
-        let (data, statusCode, _) = try await Kizuna.send(&request, session: client.session, retry: client.retry, requestMiddleware: client.requestMiddleware, responseMiddleware: client.responseMiddleware, failure: OpenEnumAPIClient.UsersSearchUsers.Failure.self)
+        let (data, statusCode, httpResponse) = try await Kizuna.send(&request, session: client.session, retry: client.retry, requestMiddleware: client.requestMiddleware, responseMiddleware: client.responseMiddleware, failure: OpenEnumAPIClient.UsersSearchUsers.Failure.self)
         switch statusCode {
         case 200:
             let body = try Kizuna.decode(OpenEnumAPIClient.UsersSearchUsers.Response.self, from: data, using: client.decoder, statusCode: statusCode, failure: OpenEnumAPIClient.UsersSearchUsers.Failure.self)
-            return OpenEnumAPIClient.UsersSearchUsers.Result(body: body)
+            let xTotalCount = try Kizuna.requiredHeader(Int.self, named: "x-total-count", isString: false, in: httpResponse, using: client.decoder, data: data, failure: OpenEnumAPIClient.UsersSearchUsers.Failure.self)
+            return OpenEnumAPIClient.UsersSearchUsers.Result(body: body, headers: .init(xTotalCount: xTotalCount))
         case 400:
             let payload = try Kizuna.decode(OpenEnumAPIClient.ValidationError.self, from: data, using: client.decoder, statusCode: statusCode, failure: OpenEnumAPIClient.UsersSearchUsers.Failure.self)
             throw OpenEnumAPIClient.UsersSearchUsers.Failure.badRequest(payload)
@@ -4519,7 +4526,7 @@ public struct OpenEnumAPIUsersClient: Sendable {
         switch statusCode {
         case 200:
             let body = try Kizuna.decode(OpenEnumAPI.User.self, from: data, using: client.decoder, statusCode: statusCode, failure: OpenEnumAPIClient.UsersGetUser.Failure.self)
-            let xRequestId = httpResponse.value(forHTTPHeaderField: "x-request-id")
+            let xRequestId = try Kizuna.requiredHeader(String.self, named: "x-request-id", isString: true, in: httpResponse, using: client.decoder, data: data, failure: OpenEnumAPIClient.UsersGetUser.Failure.self)
             return OpenEnumAPIClient.UsersGetUser.Result(body: body, headers: .init(xRequestId: xRequestId))
         case 404:
             let payload = try Kizuna.decode(OpenEnumAPI.ProblemDetails.self, from: data, using: client.decoder, statusCode: statusCode, failure: OpenEnumAPIClient.UsersGetUser.Failure.self)
@@ -5762,6 +5769,21 @@ private enum Kizuna {
     static func decode<Value: Decodable, Failure: KizunaDecodableFailure>(_ type: Value.Type, from data: Foundation.Data, using decoder: JSONDecoder, statusCode: Int, failure: Failure.Type) throws(Failure) -> Value {
         do { return try decoder.decode(Value.self, from: data) }
         catch { throw Failure.decoding(error, statusCode: statusCode, data: data) }
+    }
+
+    static func header<Value: Decodable, Failure: KizunaDecodableFailure>(_ type: Value.Type, named name: String, isString: Bool, in response: HTTPURLResponse, using decoder: JSONDecoder, data: Foundation.Data, failure: Failure.Type) throws(Failure) -> Value? {
+        guard let text = response.value(forHTTPHeaderField: name) else { return nil }
+        do {
+            let json = isString ? try JSONEncoder().encode(text) : Foundation.Data(text.utf8)
+            return try decoder.decode(Value.self, from: json)
+        }
+        catch { throw Failure.decoding(error, statusCode: response.statusCode, data: data) }
+    }
+
+    static func requiredHeader<Value: Decodable, Failure: KizunaDecodableFailure>(_ type: Value.Type, named name: String, isString: Bool, in response: HTTPURLResponse, using decoder: JSONDecoder, data: Foundation.Data, failure: Failure.Type) throws(Failure) -> Value {
+        if let value = try header(type, named: name, isString: isString, in: response, using: decoder, data: data, failure: failure) { return value }
+        let missing = DecodingError.valueNotFound(Value.self, .init(codingPath: [], debugDescription: "The response has no \(name) header."))
+        throw Failure.decoding(missing, statusCode: response.statusCode, data: data)
     }
 
     static func firstError<Failure: KizunaDecodableFailure>(statusCode: Int, data: Foundation.Data, _ attempts: [() -> Failure?]) -> Failure {

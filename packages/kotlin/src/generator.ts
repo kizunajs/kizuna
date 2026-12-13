@@ -22,6 +22,7 @@ import {
     statusToCamelCase,
     isSuccessStatus,
     mergeHeaderFields,
+    isStringHeader,
     type RouteDefinition,
     isStreamResponse,
     isNamedStream,
@@ -29,7 +30,7 @@ import {
     routeStreams,
     soleStreamResponse,
 } from 'kizunajs/generator';
-import type { ApiDefinition } from 'kizunajs';
+import type { ApiDefinition, ResponseDefinition } from 'kizunajs';
 import { KotlinWriter, stringLiteral } from './emit.js';
 import {
     TypeRegistry,
@@ -146,6 +147,16 @@ interface EmitContext {
     // Data classes whose fields are all optional, which get a `Builder` and a `ListBuilder`.
     builderModelNames: ReadonlySet<string>;
 }
+
+const responseHeaderFieldsOf = (response: ResponseDefinition, registry: TypeRegistry, hint: string): KotlinField[] => {
+    const headersSchema = resolveResponseHeaders(response);
+    if (!headersSchema) return [];
+    const shape = readObjectShape(headersSchema) ?? {};
+    return collectObjectFields(headersSchema, registry, hint).map((field) => ({
+        ...field,
+        isString: isStringHeader(shape[field.wireName]!),
+    }));
+};
 
 const buildRouteMethod = (
     routeKey: string,
@@ -278,13 +289,10 @@ const buildRouteMethod = (
                     mode,
                 };
             }
-            const headersSchema = resolveResponseHeaders(responseValue);
             successResponses.push({
                 status,
                 type: stream.messageType ?? 'Event',
-                responseHeaders: headersSchema
-                    ? collectObjectFields(headersSchema as z.ZodType, registry, `${baseHint}ResponseHeaders`)
-                    : [],
+                responseHeaders: responseHeaderFieldsOf(responseValue, registry, `${baseHint}ResponseHeaders`),
                 isText: false,
             });
             continue;
@@ -296,14 +304,10 @@ const buildRouteMethod = (
         const result = mapType(bodySchema as z.ZodType, registry, responseHint);
         const typeExpression = result.expression;
         if (isSuccessStatus(status)) {
-            const headersSchema = resolveResponseHeaders(responseValue);
-            const perStatusHeaderFields: KotlinField[] = headersSchema
-                ? collectObjectFields(headersSchema as z.ZodType, registry, `${baseHint}ResponseHeaders`)
-                : [];
             successResponses.push({
                 status,
                 type: typeExpression,
-                responseHeaders: perStatusHeaderFields,
+                responseHeaders: responseHeaderFieldsOf(responseValue, registry, `${baseHint}ResponseHeaders`),
                 isText,
             });
         } else {
@@ -1730,12 +1734,7 @@ const emitMethodBody = (writer: KotlinWriter, method: RouteMethod, context: Emit
                         writer.line(`val payload = ${decodeBody(resolved, successResponse.isText)}`);
                         const bodyExpr = isMultiSuccess ? `${operationRef}.Success.Status${successResponse.status}(payload)` : 'payload';
                         if (hasHeaders) {
-                            for (const field of successResponse.responseHeaders) {
-                                writer.line(`val ${escapeKeyword(field.name)} = httpResponse.header(${stringLiteral(field.wireName)})`);
-                            }
-                            const headersArgs = method.resultHeaderFields
-                                .map((field) => `${escapeKeyword(field.name)} = ${escapeKeyword(field.name)}`)
-                                .join(', ');
+                            const headersArgs = emitHeaderReads(writer, method, successResponse, context);
                             writer.line(
                                 `return@use ${operationRef}.Result(body = ${bodyExpr}, headers = ${operationRef}.Result.Headers(${headersArgs}))`
                             );
@@ -1835,6 +1834,34 @@ const emitReopen = (writer: KotlinWriter, method: RouteMethod, operationRef: str
     return ', reconnection';
 };
 
+/**
+ * Writes a `val` for each header a status declares, read as its declared type, and returns the
+ * arguments that build `Result.Headers`. A header the status leaves out is `null`.
+ */
+const emitHeaderReads = (
+    writer: KotlinWriter,
+    method: RouteMethod,
+    response: RouteMethod['successResponses'][number],
+    context: EmitContext
+): string => {
+    const constructorArgs: string[] = [];
+    for (const field of method.resultHeaderFields) {
+        const name = escapeKeyword(field.name);
+        const declared = response.responseHeaders.find((candidate) => candidate.name === field.name);
+        if (declared === undefined) {
+            constructorArgs.push(`${name} = null`);
+            continue;
+        }
+        const read = declared.optional ? 'header' : 'requiredHeader';
+        const type = resolveType(declared.optional ? declared.type.replace(/\?$/, '') : declared.type, method.operationName, context);
+        writer.line(
+            `val ${name} = Kizuna.${read}<${type}>(json, httpResponse, ${stringLiteral(declared.wireName)}, isString = ${declared.isString === true})`
+        );
+        constructorArgs.push(`${name} = ${name}`);
+    }
+    return constructorArgs.join(', ');
+};
+
 const emitStreamMethodTail = (writer: KotlinWriter, method: RouteMethod, context: EmitContext): void => {
     const operationRef = `${context.clientName}.${method.operationName}`;
     const stream = method.stream!;
@@ -1869,13 +1896,18 @@ const emitStreamMethodTail = (writer: KotlinWriter, method: RouteMethod, context
             );
         }
         if (hasHeaders) {
-            for (const field of successResponse.responseHeaders) {
-                writer.line(`val ${escapeKeyword(field.name)} = httpResponse.header(${stringLiteral(field.wireName)})`);
-            }
-            const headersArgs = method.resultHeaderFields
-                .map((field) => `${escapeKeyword(field.name)} = ${escapeKeyword(field.name)}`)
-                .join(', ');
-            writer.line(`return ${operationRef}.Result(body = body, headers = ${operationRef}.Result.Headers(${headersArgs}))`);
+            writer.line('val headers = try {');
+            writer.indent(() => {
+                const headersArgs = emitHeaderReads(writer, method, successResponse, context);
+                writer.line(`${operationRef}.Result.Headers(${headersArgs})`);
+            });
+            writer.line('} catch (error: Exception) {');
+            writer.indent(() => {
+                writer.line('httpResponse.close()');
+                writer.line(`throw ${operationRef}.Failure.Decoding(error, httpResponse.code, ByteArray(0))`);
+            });
+            writer.line('}');
+            writer.line(`return ${operationRef}.Result(body = body, headers = headers)`);
         } else {
             writer.line(`return ${operationRef}.Result(body = body)`);
         }
@@ -2066,7 +2098,7 @@ const emitKizunaStreaming = (writer: KotlinWriter, clientName: string): void => 
 
 const emitKizunaObject = (
     writer: KotlinWriter,
-    options: { streaming: boolean; queryValues: boolean; jsonQuery: boolean; clientName: string }
+    options: { streaming: boolean; queryValues: boolean; jsonQuery: boolean; responseHeaders: boolean; clientName: string }
 ): void => {
     writer.blank();
     writer.block('private object Kizuna', () => {
@@ -2099,6 +2131,27 @@ const emitKizunaObject = (
                 });
                 writer.line('}');
             });
+            writer.blank();
+        }
+        if (options.responseHeaders) {
+            writer.block(
+                'inline fun <reified Value> header(json: Json, response: Response, name: String, isString: Boolean): Value?',
+                () => {
+                    writer.line('val text = response.header(name) ?: return null');
+                    writer.line(
+                        'return json.decodeFromJsonElement<Value>(if (isString) JsonPrimitive(text) else json.parseToJsonElement(text))'
+                    );
+                }
+            );
+            writer.blank();
+            writer.block(
+                'inline fun <reified Value> requiredHeader(json: Json, response: Response, name: String, isString: Boolean): Value',
+                () => {
+                    writer.line(
+                        'return header<Value>(json, response, name, isString) ?: throw SerializationException("The response has no $name header.")'
+                    );
+                }
+            );
             writer.blank();
         }
         writer.block('fun stringifyQueryValue(value: Any): List<String>', () => {
@@ -2447,6 +2500,7 @@ const renderKotlinClient = (api: ApiDefinition, partition: ApiPartition, registr
         streaming: usesStreaming,
         queryValues: hasEnums,
         jsonQuery: sendsJsonQuery,
+        responseHeaders: allMethods.some((method) => !isVoidSuccessMethod(method) && method.resultHeaderFields.length > 0),
         clientName,
     });
 

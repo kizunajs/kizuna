@@ -82,6 +82,7 @@ export {
     statusToCamelCase,
     isSuccessStatus,
     mergeHeaderFields,
+    isStringHeader,
 } from './generator-utils.js';
 export { hasRequestBody } from './body-limit.js';
 

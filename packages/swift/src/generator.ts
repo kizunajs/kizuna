@@ -24,6 +24,7 @@ import {
     statusToCamelCase,
     isSuccessStatus,
     mergeHeaderFields,
+    isStringHeader,
     type RouteDefinition,
     isStreamResponse,
     isNamedStream,
@@ -31,7 +32,7 @@ import {
     routeStreams,
     soleStreamResponse,
 } from 'kizunajs/generator';
-import type { ApiDefinition } from 'kizunajs';
+import type { ApiDefinition, ResponseDefinition } from 'kizunajs';
 import { SwiftWriter, stringLiteral } from './emit.js';
 import {
     TypeRegistry,
@@ -142,6 +143,16 @@ interface EmitContext {
     // Header fields from the api's request context declarations; empty when none.
     requestContextFields: SwiftField[];
 }
+
+const responseHeaderFieldsOf = (response: ResponseDefinition, registry: TypeRegistry, hint: string): SwiftField[] => {
+    const headersSchema = resolveResponseHeaders(response);
+    if (!headersSchema) return [];
+    const shape = readObjectShape(headersSchema) ?? {};
+    return collectObjectFields(headersSchema, registry, hint).map((field) => ({
+        ...field,
+        isString: isStringHeader(shape[field.wireName]!),
+    }));
+};
 
 const buildRouteMethod = (
     routeKey: string,
@@ -274,13 +285,10 @@ const buildRouteMethod = (
                     mode,
                 };
             }
-            const headersSchema = resolveResponseHeaders(responseValue);
             successResponses.push({
                 status,
                 type: stream.messageType ?? 'Event',
-                responseHeaders: headersSchema
-                    ? collectObjectFields(headersSchema as z.ZodType, registry, `${baseHint}ResponseHeaders`)
-                    : [],
+                responseHeaders: responseHeaderFieldsOf(responseValue, registry, `${baseHint}ResponseHeaders`),
                 isRaw: false,
                 isBinary: false,
             });
@@ -293,14 +301,10 @@ const buildRouteMethod = (
         const result = mapType(bodySchema as z.ZodType, registry, responseHint);
         const typeExpression = result.expression;
         if (isSuccessStatus(status)) {
-            const headersSchema = resolveResponseHeaders(responseValue);
-            const perStatusHeaderFields: SwiftField[] = headersSchema
-                ? collectObjectFields(headersSchema as z.ZodType, registry, `${baseHint}ResponseHeaders`)
-                : [];
             successResponses.push({
                 status,
                 type: typeExpression,
-                responseHeaders: perStatusHeaderFields,
+                responseHeaders: responseHeaderFieldsOf(responseValue, registry, `${baseHint}ResponseHeaders`),
                 isRaw,
                 isBinary,
             });
@@ -1657,7 +1661,7 @@ const emitKizunaStreaming = (writer: SwiftWriter, clientName: string): void => {
 
 const emitKizunaNamespace = (
     writer: SwiftWriter,
-    options: { multipart: boolean; multiError: boolean; streaming: boolean; clientName: string }
+    options: { multipart: boolean; multiError: boolean; streaming: boolean; responseHeaders: boolean; clientName: string }
 ): void => {
     writer.blank();
     writer.block('private enum Kizuna', () => {
@@ -1846,6 +1850,33 @@ const emitKizunaNamespace = (
                 writer.line('catch { throw Failure.decoding(error, statusCode: statusCode, data: data) }');
             }
         );
+        if (options.responseHeaders) {
+            writer.blank();
+            writer.block(
+                'static func header<Value: Decodable, Failure: KizunaDecodableFailure>(_ type: Value.Type, named name: String, isString: Bool, in response: HTTPURLResponse, using decoder: JSONDecoder, data: Foundation.Data, failure: Failure.Type) throws(Failure) -> Value?',
+                () => {
+                    writer.line('guard let text = response.value(forHTTPHeaderField: name) else { return nil }');
+                    writer.block('do', () => {
+                        writer.line('let json = isString ? try JSONEncoder().encode(text) : Foundation.Data(text.utf8)');
+                        writer.line('return try decoder.decode(Value.self, from: json)');
+                    });
+                    writer.line('catch { throw Failure.decoding(error, statusCode: response.statusCode, data: data) }');
+                }
+            );
+            writer.blank();
+            writer.block(
+                'static func requiredHeader<Value: Decodable, Failure: KizunaDecodableFailure>(_ type: Value.Type, named name: String, isString: Bool, in response: HTTPURLResponse, using decoder: JSONDecoder, data: Foundation.Data, failure: Failure.Type) throws(Failure) -> Value',
+                () => {
+                    writer.line(
+                        'if let value = try header(type, named: name, isString: isString, in: response, using: decoder, data: data, failure: failure) { return value }'
+                    );
+                    writer.line(
+                        'let missing = DecodingError.valueNotFound(Value.self, .init(codingPath: [], debugDescription: "The response has no \\(name) header."))'
+                    );
+                    writer.line('throw Failure.decoding(missing, statusCode: response.statusCode, data: data)');
+                }
+            );
+        }
         if (options.multiError) {
             // One status code, several candidate body types: return the first attempt that produces a
             // failure, else a `.decoding` error carrying the raw payload.
@@ -1987,6 +2018,38 @@ const failureRef = (method: RouteMethod, context: EmitContext): string =>
  * through `Kizuna.decode`; binary responses are the raw `Data`; other raw
  * (non-JSON) responses are read as a UTF-8 string.
  */
+/**
+ * Writes a `let` for each header a status declares, read as its declared type, and returns the
+ * arguments that build `Headers`. A header the status leaves out is `nil`.
+ */
+const emitHeaderReads = (
+    writer: SwiftWriter,
+    method: RouteMethod,
+    response: RouteMethod['successResponses'][number],
+    context: EmitContext,
+    failure: string,
+    receiver: string,
+    data: string,
+    indent: string
+): string => {
+    const initArgs: string[] = [];
+    for (const field of method.resultHeaderFields) {
+        const name = escapeKeyword(field.name);
+        const declared = response.responseHeaders.find((candidate) => candidate.name === field.name);
+        if (declared === undefined) {
+            initArgs.push(`${name}: nil`);
+            continue;
+        }
+        const read = declared.optional ? 'header' : 'requiredHeader';
+        const type = resolveType(declared.optional ? declared.type.replace(/\?$/, '') : declared.type, method.operationName, context);
+        writer.line(
+            `${indent}let ${name} = try Kizuna.${read}(${type}.self, named: ${stringLiteral(declared.wireName)}, isString: ${declared.isString === true}, in: httpResponse, using: ${receiver}decoder, data: ${data}, failure: ${failure}.self)`
+        );
+        initArgs.push(`${name}: ${name}`);
+    }
+    return initArgs.join(', ');
+};
+
 const decodeBodyStatement = (
     name: string,
     resolvedType: string,
@@ -2068,17 +2131,10 @@ const emitMethodBody = (writer: SwiftWriter, method: RouteMethod, context: EmitC
         if (method.resultWrapperName) {
             const qualifiedResult = `${context.clientName}.${method.operationName}.${method.resultWrapperName}`;
             const hasHeaders = method.resultHeaderFields.length > 0;
-            const headersInitArgs = method.resultHeaderFields
-                .map((field) => `${escapeKeyword(field.name)}: ${escapeKeyword(field.name)}`)
-                .join(', ');
             if (method.successSumEnumName) {
                 const resolved = resolveType(successResponse.type, method.operationName, context);
                 if (resolved === 'Void') {
-                    for (const field of successResponse.responseHeaders) {
-                        writer.line(
-                            `    let ${escapeKeyword(field.name)} = httpResponse.value(forHTTPHeaderField: ${stringLiteral(field.wireName)})`
-                        );
-                    }
+                    const headersInitArgs = emitHeaderReads(writer, method, successResponse, context, failure, receiver, 'data', '    ');
                     if (hasHeaders) {
                         writer.line(
                             `    return ${qualifiedResult}(body: .status${successResponse.status}, headers: .init(${headersInitArgs}))`
@@ -2088,11 +2144,7 @@ const emitMethodBody = (writer: SwiftWriter, method: RouteMethod, context: EmitC
                     }
                 } else {
                     writer.line(decodeBodyStatement('payload', resolved, successResponse, failure, receiver));
-                    for (const field of successResponse.responseHeaders) {
-                        writer.line(
-                            `    let ${escapeKeyword(field.name)} = httpResponse.value(forHTTPHeaderField: ${stringLiteral(field.wireName)})`
-                        );
-                    }
+                    const headersInitArgs = emitHeaderReads(writer, method, successResponse, context, failure, receiver, 'data', '    ');
                     if (hasHeaders) {
                         writer.line(
                             `    return ${qualifiedResult}(body: .status${successResponse.status}(payload), headers: .init(${headersInitArgs}))`
@@ -2104,11 +2156,7 @@ const emitMethodBody = (writer: SwiftWriter, method: RouteMethod, context: EmitC
             } else {
                 const resolved = resolveType(successResponse.type, method.operationName, context);
                 writer.line(decodeBodyStatement('body', resolved, successResponse, failure, receiver));
-                for (const field of successResponse.responseHeaders) {
-                    writer.line(
-                        `    let ${escapeKeyword(field.name)} = httpResponse.value(forHTTPHeaderField: ${stringLiteral(field.wireName)})`
-                    );
-                }
+                const headersInitArgs = emitHeaderReads(writer, method, successResponse, context, failure, receiver, 'data', '    ');
                 if (hasHeaders) {
                     writer.line(`    return ${qualifiedResult}(body: body, headers: .init(${headersInitArgs}))`);
                 } else {
@@ -2256,13 +2304,8 @@ const emitStreamMethodTail = (
                 }
             );
         }
-        for (const field of successResponse.responseHeaders) {
-            writer.line(`let ${escapeKeyword(field.name)} = httpResponse.value(forHTTPHeaderField: ${stringLiteral(field.wireName)})`);
-        }
+        const headersInitArgs = emitHeaderReads(writer, method, successResponse, context, failure, receiver, 'Foundation.Data()', '');
         if (hasHeaders) {
-            const headersInitArgs = method.resultHeaderFields
-                .map((field) => `${escapeKeyword(field.name)}: ${escapeKeyword(field.name)}`)
-                .join(', ');
             writer.line(`return ${qualifiedResult}(body: body, headers: .init(${headersInitArgs}))`);
         } else {
             writer.line(`return ${qualifiedResult}(body: body)`);
@@ -2722,6 +2765,7 @@ const renderSwiftClient = (api: ApiDefinition, partition: RoutesPartition, regis
         multipart: usesMultipart,
         multiError: usesMultiError,
         streaming: allMethods.some((method) => method.stream !== undefined),
+        responseHeaders: allMethods.some((method) => method.resultWrapperName !== undefined && method.resultHeaderFields.length > 0),
         clientName,
     });
 
