@@ -1372,6 +1372,61 @@ describe('Kotlin generator: discriminated union', () => {
         expect(output).toContain('@SerialName("sms")');
     });
 
+    const statusContract = defineConfig({
+        routes: [
+            {
+                setStatus: {
+                    method: 'PUT',
+                    path: '/status',
+                    body: z.discriminatedUnion('kind', [
+                        z.object({
+                            kind: z.literal('available'),
+                            message: z.string(),
+                        }),
+                        z.object({
+                            kind: z.literal('away'),
+                            message: z.string(),
+                            away_until: z.iso.date(),
+                        }),
+                    ]),
+                    responses: {
+                        204: z.void(),
+                    },
+                },
+            },
+        ],
+    }).api;
+
+    it('writes the fields of a union declared on a route into its variants', () => {
+        const output = generateKotlinClient(statusContract, baseConfig);
+        expect(output).toContain('data class Available(override val message: String) : Input {');
+        expect(output).toContain('override val kind: String get() = "available"');
+        expect(output).not.toContain('val value: InputAvailable');
+        expect(output).not.toContain('data class InputAvailable');
+    });
+
+    it('reads the fields every variant carries off the union', () => {
+        const output = generateKotlinClient(statusContract, baseConfig);
+        expect(output).toContain('sealed interface Input {\n            val kind: String\n            val message: String\n');
+    });
+
+    it('decodes a variant of a union declared on a route from the rest of the object when it is tolerant', () => {
+        const output = generateKotlinClient(statusContract, {
+            namespaceName: 'TestAPI',
+            unknownEnumCase: true,
+        });
+        expect(output).toContain('"available" -> input.json.decodeFromJsonElement(Available.serializer(), body)');
+        expect(output).toContain('is Available -> "available" to output.json.encodeToJsonElement(Available.serializer(), value)');
+    });
+
+    it('keeps the wire name of a renamed field in a union variant', () => {
+        const output = generateKotlinClient(statusContract, {
+            namespaceName: 'TestAPI',
+            camelCaseProperties: true,
+        });
+        expect(output).toContain('@SerialName("away_until") val awayUntil: String');
+    });
+
     it('emits a nested enum class for an inline z.enum, matching the field reference', () => {
         const contract = defineConfig({
             routes: [

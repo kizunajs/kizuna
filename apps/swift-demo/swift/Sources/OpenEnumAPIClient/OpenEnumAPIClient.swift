@@ -1486,6 +1486,232 @@ public final class OpenEnumAPIClient: Sendable {
         }
     }
 
+    public enum UsersSetStatus {
+
+        public enum Input: Codable, Sendable, Equatable {
+            case available(InputAvailable)
+            case away(InputAway)
+            /// A variant this client was generated before. It holds the discriminator, and cannot be sent back.
+            case unknown(String)
+            public static func available(message: String) -> Input {
+                .available(InputAvailable(kind: "available", message: message))
+            }
+            public static func away(message: String, until: String) -> Input {
+                .away(InputAway(kind: "away", message: message, until: until))
+            }
+
+            public var kind: String {
+                switch self {
+                case .available(let payload): return payload.kind
+                case .away(let payload): return payload.kind
+                case .unknown(let value): return value
+                }
+            }
+
+            public var message: String? {
+                switch self {
+                case .available(let payload): return payload.message
+                case .away(let payload): return payload.message
+                case .unknown: return nil
+                }
+            }
+
+            private enum DiscriminatorKey: String, CodingKey {
+                case discriminator = "kind"
+            }
+
+            public init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: DiscriminatorKey.self)
+                let kind = try container.decode(String.self, forKey: .discriminator)
+                let single = try decoder.singleValueContainer()
+                switch kind {
+                case "available":
+                    self = .available(try single.decode(InputAvailable.self))
+                case "away":
+                    self = .away(try single.decode(InputAway.self))
+                default:
+                    self = .unknown(kind)
+                }
+            }
+
+            public func encode(to encoder: Encoder) throws {
+                var single = encoder.singleValueContainer()
+                switch self {
+                case .available(let payload):
+                    try single.encode(payload)
+                case .away(let payload):
+                    try single.encode(payload)
+                case .unknown(let kind):
+                    throw EncodingError.invalidValue(self, EncodingError.Context(codingPath: encoder.codingPath, debugDescription: "This client does not know the variant \(kind), so it cannot send it."))
+                }
+            }
+        }
+
+        public struct InputAvailable: Codable, Sendable, Equatable {
+            public let kind: String
+            public let message: String
+
+            public init(
+                kind: String,
+                message: String
+            ) {
+                self.kind = kind
+                self.message = message
+            }
+        }
+
+        public struct InputAway: Codable, Sendable, Equatable {
+            public let kind: String
+            public let message: String
+            public let until: String
+
+            public init(
+                kind: String,
+                message: String,
+                until: String
+            ) {
+                self.kind = kind
+                self.message = message
+                self.until = until
+            }
+        }
+
+        public enum Response: Codable, Sendable, Equatable {
+            case available(ResponseAvailable)
+            case away(ResponseAway)
+            /// A variant this client was generated before. It holds the discriminator, and cannot be sent back.
+            case unknown(String)
+            public static func available(message: String) -> Response {
+                .available(ResponseAvailable(kind: "available", message: message))
+            }
+            public static func away(message: String, until: String) -> Response {
+                .away(ResponseAway(kind: "away", message: message, until: until))
+            }
+
+            public var kind: String {
+                switch self {
+                case .available(let payload): return payload.kind
+                case .away(let payload): return payload.kind
+                case .unknown(let value): return value
+                }
+            }
+
+            public var message: String? {
+                switch self {
+                case .available(let payload): return payload.message
+                case .away(let payload): return payload.message
+                case .unknown: return nil
+                }
+            }
+
+            private enum DiscriminatorKey: String, CodingKey {
+                case discriminator = "kind"
+            }
+
+            public init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: DiscriminatorKey.self)
+                let kind = try container.decode(String.self, forKey: .discriminator)
+                let single = try decoder.singleValueContainer()
+                switch kind {
+                case "available":
+                    self = .available(try single.decode(ResponseAvailable.self))
+                case "away":
+                    self = .away(try single.decode(ResponseAway.self))
+                default:
+                    self = .unknown(kind)
+                }
+            }
+
+            public func encode(to encoder: Encoder) throws {
+                var single = encoder.singleValueContainer()
+                switch self {
+                case .available(let payload):
+                    try single.encode(payload)
+                case .away(let payload):
+                    try single.encode(payload)
+                case .unknown(let kind):
+                    throw EncodingError.invalidValue(self, EncodingError.Context(codingPath: encoder.codingPath, debugDescription: "This client does not know the variant \(kind), so it cannot send it."))
+                }
+            }
+        }
+
+        public struct ResponseAvailable: Codable, Sendable, Equatable {
+            public let kind: String
+            public let message: String
+
+            public init(
+                kind: String,
+                message: String
+            ) {
+                self.kind = kind
+                self.message = message
+            }
+        }
+
+        public struct ResponseAway: Codable, Sendable, Equatable {
+            public let kind: String
+            public let message: String
+            public let until: String
+
+            public init(
+                kind: String,
+                message: String,
+                until: String
+            ) {
+                self.kind = kind
+                self.message = message
+                self.until = until
+            }
+        }
+
+        public struct Params: Sendable {
+            public let id: OpenEnumAPI.UserId
+
+            public init(id: OpenEnumAPI.UserId) {
+                self.id = id
+            }
+
+            public static func params(id: OpenEnumAPI.UserId) -> Self {
+                .init(id: id)
+            }
+        }
+
+        public struct Body: Sendable {
+            public let payload: Input
+
+            public init(payload: Input) {
+                self.payload = payload
+            }
+
+            public static func body(_ value: Input) -> Self {
+                .init(payload: value)
+            }
+        }
+
+        public struct Result: Sendable {
+            public let body: Response
+
+            public init(body: Response) {
+                self.body = body
+            }
+        }
+
+        public enum Failure: Swift.Error, Sendable, KizunaDecodableFailure {
+            case requestFailed(Swift.Error)
+            case invalidRequest
+            case cancelled
+            case invalidResponse
+            case decoding(Swift.Error, statusCode: Int, data: Foundation.Data)
+            case unexpectedStatus(Int, Foundation.Data)
+            case badRequest(OpenEnumAPIClient.ValidationError)
+
+            public var isCancelled: Bool {
+                if case .cancelled = self { return true }
+                return false
+            }
+        }
+    }
+
     public enum UsersArchiveUser {
 
         public struct Response: Codable, Sendable, Equatable {
@@ -4657,6 +4883,29 @@ public struct OpenEnumAPIUsersClient: Sendable {
             throw OpenEnumAPIClient.UsersDeleteUser.Failure.badRequest(payload)
         default:
             throw OpenEnumAPIClient.UsersDeleteUser.Failure.unexpectedStatus(statusCode, data)
+        }
+    }
+
+    /// Set a user's status, exercises a discriminated union declared on the route
+    public func setStatus(_ params: OpenEnumAPIClient.UsersSetStatus.Params, _ body: OpenEnumAPIClient.UsersSetStatus.Body) async throws(OpenEnumAPIClient.UsersSetStatus.Failure) -> OpenEnumAPIClient.UsersSetStatus.Result {
+        var path = "/users/:id/status"
+        path = path.replacingOccurrences(of: ":id", with: Kizuna.encodePathSegment(params.id))
+        let url = try Kizuna.makeURL(baseURL: client.baseURL, path: path, queryItems: [], failure: OpenEnumAPIClient.UsersSetStatus.Failure.self)
+        var request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: client.timeout)
+        request.httpMethod = "PUT"
+        for (name, value) in client.requestContextHeaders { request.setValue(value, forHTTPHeaderField: name) }
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        try Kizuna.encodeBody(&request, value: body.payload, using: client.encoder, failure: OpenEnumAPIClient.UsersSetStatus.Failure.self)
+        let (data, statusCode, _) = try await Kizuna.send(&request, session: client.session, retry: client.retry, requestMiddleware: client.requestMiddleware, responseMiddleware: client.responseMiddleware, failure: OpenEnumAPIClient.UsersSetStatus.Failure.self)
+        switch statusCode {
+        case 200:
+            let body = try Kizuna.decode(OpenEnumAPIClient.UsersSetStatus.Response.self, from: data, using: client.decoder, statusCode: statusCode, failure: OpenEnumAPIClient.UsersSetStatus.Failure.self)
+            return OpenEnumAPIClient.UsersSetStatus.Result(body: body)
+        case 400:
+            let payload = try Kizuna.decode(OpenEnumAPIClient.ValidationError.self, from: data, using: client.decoder, statusCode: statusCode, failure: OpenEnumAPIClient.UsersSetStatus.Failure.self)
+            throw OpenEnumAPIClient.UsersSetStatus.Failure.badRequest(payload)
+        default:
+            throw OpenEnumAPIClient.UsersSetStatus.Failure.unexpectedStatus(statusCode, data)
         }
     }
 

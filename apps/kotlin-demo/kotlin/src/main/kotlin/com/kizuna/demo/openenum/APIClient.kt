@@ -159,19 +159,25 @@ object OpenEnumAPI {
 
     @Serializable(with = UserSessionEvent.Serializer::class)
     sealed interface UserSessionEvent {
+        val kind: String
+        val at: Instant?
+
         @SerialName("login")
         @Serializable
         data class Login(
-            val at: Instant,
+            override val at: Instant,
             val ipAddress: String,
             val userAgent: String
-        ) : UserSessionEvent
+        ) : UserSessionEvent {
+            override val kind: String get() = "login"
+        }
         @SerialName("logout")
         @Serializable
         data class Logout(
-            val at: Instant,
+            override val at: Instant,
             val reason: Reason
         ) : UserSessionEvent {
+            override val kind: String get() = "logout"
 
             @Serializable(with = Reason.Serializer::class)
             sealed interface Reason : KizunaQueryValue {
@@ -202,7 +208,10 @@ object OpenEnumAPI {
         }
 
         /** A variant this client was generated before. It holds the discriminator, and cannot be sent back. */
-        data class Unknown(val wireValue: String) : UserSessionEvent
+        data class Unknown(val wireValue: String) : UserSessionEvent {
+            override val kind: String get() = wireValue
+            override val at: Instant? get() = null
+        }
 
         object Serializer : KSerializer<UserSessionEvent> {
             override val descriptor: SerialDescriptor = buildClassSerialDescriptor("UserSessionEvent")
@@ -887,6 +896,138 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
         }
     }
 
+    object UsersSetStatus {
+
+        @Serializable(with = Input.Serializer::class)
+        sealed interface Input {
+            val kind: String
+            val message: String?
+
+            @SerialName("available")
+            @Serializable
+            data class Available(override val message: String) : Input {
+                override val kind: String get() = "available"
+            }
+            @SerialName("away")
+            @Serializable
+            data class Away(
+                override val message: String,
+                val until: String
+            ) : Input {
+                override val kind: String get() = "away"
+            }
+
+            /** A variant this client was generated before. It holds the discriminator, and cannot be sent back. */
+            data class Unknown(val wireValue: String) : Input {
+                override val kind: String get() = wireValue
+                override val message: String? get() = null
+            }
+
+            object Serializer : KSerializer<Input> {
+                override val descriptor: SerialDescriptor = buildClassSerialDescriptor("Input")
+
+                override fun deserialize(decoder: Decoder): Input {
+                    val input = decoder as JsonDecoder
+                    val element = input.decodeJsonElement().jsonObject
+                    val body = JsonObject(element - "kind")
+                    return when (val kind = element["kind"]?.jsonPrimitive?.contentOrNull) {
+                        "available" -> input.json.decodeFromJsonElement(Available.serializer(), body)
+                        "away" -> input.json.decodeFromJsonElement(Away.serializer(), body)
+                        else -> Unknown(kind ?: "")
+                    }
+                }
+
+                override fun serialize(encoder: Encoder, value: Input) {
+                    val output = encoder as JsonEncoder
+                    val (kind, body) = when (value) {
+                        is Available -> "available" to output.json.encodeToJsonElement(Available.serializer(), value)
+                        is Away -> "away" to output.json.encodeToJsonElement(Away.serializer(), value)
+                        is Unknown -> throw SerializationException("This client does not know the variant ${value.wireValue}, so it cannot send it.")
+                    }
+                    output.encodeJsonElement(JsonObject(mapOf("kind" to JsonPrimitive(kind)) + body.jsonObject))
+                }
+            }
+        }
+
+        @Serializable(with = Response.Serializer::class)
+        sealed interface Response {
+            val kind: String
+            val message: String?
+
+            @SerialName("available")
+            @Serializable
+            data class Available(override val message: String) : Response {
+                override val kind: String get() = "available"
+            }
+            @SerialName("away")
+            @Serializable
+            data class Away(
+                override val message: String,
+                val until: String
+            ) : Response {
+                override val kind: String get() = "away"
+            }
+
+            /** A variant this client was generated before. It holds the discriminator, and cannot be sent back. */
+            data class Unknown(val wireValue: String) : Response {
+                override val kind: String get() = wireValue
+                override val message: String? get() = null
+            }
+
+            object Serializer : KSerializer<Response> {
+                override val descriptor: SerialDescriptor = buildClassSerialDescriptor("Response")
+
+                override fun deserialize(decoder: Decoder): Response {
+                    val input = decoder as JsonDecoder
+                    val element = input.decodeJsonElement().jsonObject
+                    val body = JsonObject(element - "kind")
+                    return when (val kind = element["kind"]?.jsonPrimitive?.contentOrNull) {
+                        "available" -> input.json.decodeFromJsonElement(Available.serializer(), body)
+                        "away" -> input.json.decodeFromJsonElement(Away.serializer(), body)
+                        else -> Unknown(kind ?: "")
+                    }
+                }
+
+                override fun serialize(encoder: Encoder, value: Response) {
+                    val output = encoder as JsonEncoder
+                    val (kind, body) = when (value) {
+                        is Available -> "available" to output.json.encodeToJsonElement(Available.serializer(), value)
+                        is Away -> "away" to output.json.encodeToJsonElement(Away.serializer(), value)
+                        is Unknown -> throw SerializationException("This client does not know the variant ${value.wireValue}, so it cannot send it.")
+                    }
+                    output.encodeJsonElement(JsonObject(mapOf("kind" to JsonPrimitive(kind)) + body.jsonObject))
+                }
+            }
+        }
+
+        data class Params(val id: OpenEnumAPI.UserId)
+
+        data class Body(val payload: Input)
+
+        sealed interface Args {
+            val params: Params
+            val body: Body
+        }
+
+        object Scope {
+            fun params(id: OpenEnumAPI.UserId): AfterParams = AfterParams(params = Params(id = id))
+        }
+
+        class AfterParams internal constructor(internal val params: Params) {
+            fun body(payload: Input): AfterBody = AfterBody(params = params, body = Body(payload = payload))
+        }
+
+        class AfterBody internal constructor(override val params: Params, override val body: Body) : Args
+
+        data class Result(val body: Response)
+
+        sealed class Failure(message: String? = null) : Exception(message) {
+            data class BadRequest(val body: OpenEnumAPIClient.ValidationError) : Failure()
+            class Unexpected(val statusCode: Int, val data: ByteArray) : Failure("Unexpected status $statusCode")
+            class Decoding(override val cause: Throwable, val statusCode: Int, val data: ByteArray) : Failure(cause.message)
+        }
+    }
+
     object UsersArchiveUser {
 
         @Serializable
@@ -1529,24 +1670,30 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
 
             @SerialName("getForecast")
             @Serializable
-            data class GetForecast(val value: ToolCallGetForecast) : ToolCall {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
-                override val needsApproval: Boolean? get() = value.needsApproval
+            data class GetForecast(
+                override val id: String,
+                override val needsApproval: Boolean? = null,
+                val input: ToolCallGetForecastInput
+            ) : ToolCall {
+                override val name: String get() = "getForecast"
             }
             @SerialName("plotSignups")
             @Serializable
-            data class PlotSignups(val value: ToolCallPlotSignups) : ToolCall {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
-                override val needsApproval: Boolean? get() = value.needsApproval
+            data class PlotSignups(
+                override val id: String,
+                override val needsApproval: Boolean? = null,
+                val input: ToolCallPlotSignupsInput
+            ) : ToolCall {
+                override val name: String get() = "plotSignups"
             }
             @SerialName("countWords")
             @Serializable
-            data class CountWords(val value: ToolCallCountWords) : ToolCall {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
-                override val needsApproval: Boolean? get() = value.needsApproval
+            data class CountWords(
+                override val id: String,
+                override val needsApproval: Boolean? = null,
+                val input: ToolCallCountWordsInput
+            ) : ToolCall {
+                override val name: String get() = "countWords"
             }
 
             /** A variant this client was generated before. It holds the discriminator, and cannot be sent back. */
@@ -1564,9 +1711,9 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
                     val element = input.decodeJsonElement().jsonObject
                     val body = JsonObject(element - "name")
                     return when (val kind = element["name"]?.jsonPrimitive?.contentOrNull) {
-                        "getForecast" -> GetForecast(input.json.decodeFromJsonElement(ToolCallGetForecast.serializer(), body))
-                        "plotSignups" -> PlotSignups(input.json.decodeFromJsonElement(ToolCallPlotSignups.serializer(), body))
-                        "countWords" -> CountWords(input.json.decodeFromJsonElement(ToolCallCountWords.serializer(), body))
+                        "getForecast" -> input.json.decodeFromJsonElement(GetForecast.serializer(), body)
+                        "plotSignups" -> input.json.decodeFromJsonElement(PlotSignups.serializer(), body)
+                        "countWords" -> input.json.decodeFromJsonElement(CountWords.serializer(), body)
                         else -> Unknown(kind ?: "")
                     }
                 }
@@ -1574,23 +1721,15 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
                 override fun serialize(encoder: Encoder, value: ToolCall) {
                     val output = encoder as JsonEncoder
                     val (kind, body) = when (value) {
-                        is GetForecast -> "getForecast" to output.json.encodeToJsonElement(ToolCallGetForecast.serializer(), value.value)
-                        is PlotSignups -> "plotSignups" to output.json.encodeToJsonElement(ToolCallPlotSignups.serializer(), value.value)
-                        is CountWords -> "countWords" to output.json.encodeToJsonElement(ToolCallCountWords.serializer(), value.value)
+                        is GetForecast -> "getForecast" to output.json.encodeToJsonElement(GetForecast.serializer(), value)
+                        is PlotSignups -> "plotSignups" to output.json.encodeToJsonElement(PlotSignups.serializer(), value)
+                        is CountWords -> "countWords" to output.json.encodeToJsonElement(CountWords.serializer(), value)
                         is Unknown -> throw SerializationException("This client does not know the variant ${value.wireValue}, so it cannot send it.")
                     }
                     output.encodeJsonElement(JsonObject(mapOf("name" to JsonPrimitive(kind)) + body.jsonObject))
                 }
             }
         }
-
-        @Serializable
-        data class ToolCallGetForecast(
-            val id: String,
-            val name: String,
-            val needsApproval: Boolean? = null,
-            val input: ToolCallGetForecastInput
-        )
 
         @Serializable
         data class ToolCallGetForecastInput(
@@ -1632,26 +1771,10 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
         }
 
         @Serializable
-        data class ToolCallPlotSignups(
-            val id: String,
-            val name: String,
-            val needsApproval: Boolean? = null,
-            val input: ToolCallPlotSignupsInput
-        )
-
-        @Serializable
         data class ToolCallPlotSignupsInput(val query: ToolCallPlotSignupsInputQuery)
 
         @Serializable
         data class ToolCallPlotSignupsInputQuery(val days: Int)
-
-        @Serializable
-        data class ToolCallCountWords(
-            val id: String,
-            val name: String,
-            val needsApproval: Boolean? = null,
-            val input: ToolCallCountWordsInput
-        )
 
         @Serializable
         data class ToolCallCountWordsInput(val body: ToolCallCountWordsInputBody)
@@ -1666,21 +1789,27 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
 
             @SerialName("getForecast")
             @Serializable
-            data class GetForecast(val value: ToolResultGetForecast) : ToolResult {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
+            data class GetForecast(
+                override val id: String,
+                val output: ToolResultGetForecastOutput
+            ) : ToolResult {
+                override val name: String get() = "getForecast"
             }
             @SerialName("plotSignups")
             @Serializable
-            data class PlotSignups(val value: ToolResultPlotSignups) : ToolResult {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
+            data class PlotSignups(
+                override val id: String,
+                val output: ToolResultPlotSignupsOutput
+            ) : ToolResult {
+                override val name: String get() = "plotSignups"
             }
             @SerialName("countWords")
             @Serializable
-            data class CountWords(val value: ToolResultCountWords) : ToolResult {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
+            data class CountWords(
+                override val id: String,
+                val output: ToolResultCountWordsOutput
+            ) : ToolResult {
+                override val name: String get() = "countWords"
             }
 
             /** A variant this client was generated before. It holds the discriminator, and cannot be sent back. */
@@ -1697,9 +1826,9 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
                     val element = input.decodeJsonElement().jsonObject
                     val body = JsonObject(element - "name")
                     return when (val kind = element["name"]?.jsonPrimitive?.contentOrNull) {
-                        "getForecast" -> GetForecast(input.json.decodeFromJsonElement(ToolResultGetForecast.serializer(), body))
-                        "plotSignups" -> PlotSignups(input.json.decodeFromJsonElement(ToolResultPlotSignups.serializer(), body))
-                        "countWords" -> CountWords(input.json.decodeFromJsonElement(ToolResultCountWords.serializer(), body))
+                        "getForecast" -> input.json.decodeFromJsonElement(GetForecast.serializer(), body)
+                        "plotSignups" -> input.json.decodeFromJsonElement(PlotSignups.serializer(), body)
+                        "countWords" -> input.json.decodeFromJsonElement(CountWords.serializer(), body)
                         else -> Unknown(kind ?: "")
                     }
                 }
@@ -1707,22 +1836,15 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
                 override fun serialize(encoder: Encoder, value: ToolResult) {
                     val output = encoder as JsonEncoder
                     val (kind, body) = when (value) {
-                        is GetForecast -> "getForecast" to output.json.encodeToJsonElement(ToolResultGetForecast.serializer(), value.value)
-                        is PlotSignups -> "plotSignups" to output.json.encodeToJsonElement(ToolResultPlotSignups.serializer(), value.value)
-                        is CountWords -> "countWords" to output.json.encodeToJsonElement(ToolResultCountWords.serializer(), value.value)
+                        is GetForecast -> "getForecast" to output.json.encodeToJsonElement(GetForecast.serializer(), value)
+                        is PlotSignups -> "plotSignups" to output.json.encodeToJsonElement(PlotSignups.serializer(), value)
+                        is CountWords -> "countWords" to output.json.encodeToJsonElement(CountWords.serializer(), value)
                         is Unknown -> throw SerializationException("This client does not know the variant ${value.wireValue}, so it cannot send it.")
                     }
                     output.encodeJsonElement(JsonObject(mapOf("name" to JsonPrimitive(kind)) + body.jsonObject))
                 }
             }
         }
-
-        @Serializable
-        data class ToolResultGetForecast(
-            val id: String,
-            val name: String,
-            val output: ToolResultGetForecastOutput
-        )
 
         @Serializable
         data class ToolResultGetForecastOutput(
@@ -1759,26 +1881,12 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
         }
 
         @Serializable
-        data class ToolResultPlotSignups(
-            val id: String,
-            val name: String,
-            val output: ToolResultPlotSignupsOutput
-        )
-
-        @Serializable
         data class ToolResultPlotSignupsOutput(val points: List<ToolResultPlotSignupsOutputPointsItem>)
 
         @Serializable
         data class ToolResultPlotSignupsOutputPointsItem(
             val date: String,
             val signups: Int
-        )
-
-        @Serializable
-        data class ToolResultCountWords(
-            val id: String,
-            val name: String,
-            val output: ToolResultCountWordsOutput
         )
 
         @Serializable
@@ -1921,17 +2029,20 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
 
             @SerialName("notes.list")
             @Serializable
-            data class Notes_list(val value: ToolCallNotesList) : ToolCall {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
-                override val needsApproval: Boolean? get() = value.needsApproval
+            data class Notes_list(
+                override val id: String,
+                override val needsApproval: Boolean? = null
+            ) : ToolCall {
+                override val name: String get() = "notes.list"
             }
             @SerialName("notes.add")
             @Serializable
-            data class Notes_add(val value: ToolCallNotesAdd) : ToolCall {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
-                override val needsApproval: Boolean? get() = value.needsApproval
+            data class Notes_add(
+                override val id: String,
+                override val needsApproval: Boolean? = null,
+                val input: ToolCallNotesAddInput
+            ) : ToolCall {
+                override val name: String get() = "notes.add"
             }
 
             /** A variant this client was generated before. It holds the discriminator, and cannot be sent back. */
@@ -1949,8 +2060,8 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
                     val element = input.decodeJsonElement().jsonObject
                     val body = JsonObject(element - "name")
                     return when (val kind = element["name"]?.jsonPrimitive?.contentOrNull) {
-                        "notes.list" -> Notes_list(input.json.decodeFromJsonElement(ToolCallNotesList.serializer(), body))
-                        "notes.add" -> Notes_add(input.json.decodeFromJsonElement(ToolCallNotesAdd.serializer(), body))
+                        "notes.list" -> input.json.decodeFromJsonElement(Notes_list.serializer(), body)
+                        "notes.add" -> input.json.decodeFromJsonElement(Notes_add.serializer(), body)
                         else -> Unknown(kind ?: "")
                     }
                 }
@@ -1958,29 +2069,14 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
                 override fun serialize(encoder: Encoder, value: ToolCall) {
                     val output = encoder as JsonEncoder
                     val (kind, body) = when (value) {
-                        is Notes_list -> "notes.list" to output.json.encodeToJsonElement(ToolCallNotesList.serializer(), value.value)
-                        is Notes_add -> "notes.add" to output.json.encodeToJsonElement(ToolCallNotesAdd.serializer(), value.value)
+                        is Notes_list -> "notes.list" to output.json.encodeToJsonElement(Notes_list.serializer(), value)
+                        is Notes_add -> "notes.add" to output.json.encodeToJsonElement(Notes_add.serializer(), value)
                         is Unknown -> throw SerializationException("This client does not know the variant ${value.wireValue}, so it cannot send it.")
                     }
                     output.encodeJsonElement(JsonObject(mapOf("name" to JsonPrimitive(kind)) + body.jsonObject))
                 }
             }
         }
-
-        @Serializable
-        data class ToolCallNotesList(
-            val id: String,
-            val name: String,
-            val needsApproval: Boolean? = null
-        )
-
-        @Serializable
-        data class ToolCallNotesAdd(
-            val id: String,
-            val name: String,
-            val needsApproval: Boolean? = null,
-            val input: ToolCallNotesAddInput
-        )
 
         @Serializable
         data class ToolCallNotesAddInput(val body: ToolCallNotesAddInputBody)
@@ -1995,15 +2091,19 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
 
             @SerialName("notes.list")
             @Serializable
-            data class Notes_list(val value: ToolResultNotesList) : ToolResult {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
+            data class Notes_list(
+                override val id: String,
+                val output: ToolResultNotesListOutput
+            ) : ToolResult {
+                override val name: String get() = "notes.list"
             }
             @SerialName("notes.add")
             @Serializable
-            data class Notes_add(val value: ToolResultNotesAdd) : ToolResult {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
+            data class Notes_add(
+                override val id: String,
+                val output: ToolResultNotesAddOutput
+            ) : ToolResult {
+                override val name: String get() = "notes.add"
             }
 
             /** A variant this client was generated before. It holds the discriminator, and cannot be sent back. */
@@ -2020,8 +2120,8 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
                     val element = input.decodeJsonElement().jsonObject
                     val body = JsonObject(element - "name")
                     return when (val kind = element["name"]?.jsonPrimitive?.contentOrNull) {
-                        "notes.list" -> Notes_list(input.json.decodeFromJsonElement(ToolResultNotesList.serializer(), body))
-                        "notes.add" -> Notes_add(input.json.decodeFromJsonElement(ToolResultNotesAdd.serializer(), body))
+                        "notes.list" -> input.json.decodeFromJsonElement(Notes_list.serializer(), body)
+                        "notes.add" -> input.json.decodeFromJsonElement(Notes_add.serializer(), body)
                         else -> Unknown(kind ?: "")
                     }
                 }
@@ -2029,8 +2129,8 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
                 override fun serialize(encoder: Encoder, value: ToolResult) {
                     val output = encoder as JsonEncoder
                     val (kind, body) = when (value) {
-                        is Notes_list -> "notes.list" to output.json.encodeToJsonElement(ToolResultNotesList.serializer(), value.value)
-                        is Notes_add -> "notes.add" to output.json.encodeToJsonElement(ToolResultNotesAdd.serializer(), value.value)
+                        is Notes_list -> "notes.list" to output.json.encodeToJsonElement(Notes_list.serializer(), value)
+                        is Notes_add -> "notes.add" to output.json.encodeToJsonElement(Notes_add.serializer(), value)
                         is Unknown -> throw SerializationException("This client does not know the variant ${value.wireValue}, so it cannot send it.")
                     }
                     output.encodeJsonElement(JsonObject(mapOf("name" to JsonPrimitive(kind)) + body.jsonObject))
@@ -2039,26 +2139,12 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
         }
 
         @Serializable
-        data class ToolResultNotesList(
-            val id: String,
-            val name: String,
-            val output: ToolResultNotesListOutput
-        )
-
-        @Serializable
         data class ToolResultNotesListOutput(val notes: List<ToolResultNotesListOutputNotesItem>)
 
         @Serializable
         data class ToolResultNotesListOutputNotesItem(
             val id: String,
             val text: String
-        )
-
-        @Serializable
-        data class ToolResultNotesAdd(
-            val id: String,
-            val name: String,
-            val output: ToolResultNotesAddOutput
         )
 
         @Serializable
@@ -3003,6 +3089,45 @@ class OpenEnumAPIUsersClient(private val client: OkHttpClient, private val baseU
                     throw OpenEnumAPIClient.UsersDeleteUser.Failure.BadRequest(body = payload)
                 }
                 else -> throw OpenEnumAPIClient.UsersDeleteUser.Failure.Unexpected(statusCode = statusCode, data = data)
+            }
+        }
+    }
+
+    /** Set a user's status, exercises a discriminated union declared on the route */
+    @Throws(OpenEnumAPIClient.UsersSetStatus.Failure::class)
+    suspend fun setStatus(build: OpenEnumAPIClient.UsersSetStatus.Scope.() -> OpenEnumAPIClient.UsersSetStatus.Args): OpenEnumAPIClient.UsersSetStatus.Result {
+        val args = OpenEnumAPIClient.UsersSetStatus.Scope.build()
+        val params = args.params
+        val body = args.body
+        var path = "/users/:id/status"
+        path = path.replace(":id", Kizuna.encodePathSegment(params.id))
+        val urlBuilder = Kizuna.resolveUrl(baseUrl, path)
+        val requestBody: RequestBody
+        requestBody = json.encodeToString(body.payload).toRequestBody("application/json".toMediaType())
+        var requestBuilder = Request.Builder()
+            .url(urlBuilder.build())
+            .method("PUT", requestBody)
+        for ((name, value) in requestContextHeaders) requestBuilder = requestBuilder.header(name, value)
+        requestInterceptor?.invoke(requestBuilder)
+        val httpResponse = Kizuna.send(client, requestBuilder.build(), retry)
+        return httpResponse.use {
+            responseInterceptor?.invoke(requestBuilder.build(), httpResponse)
+            val data = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { httpResponse.body?.bytes() ?: ByteArray(0) }
+            when (val statusCode = httpResponse.code) {
+                200 -> {
+                    try {
+                        val payload = json.decodeFromString<OpenEnumAPIClient.UsersSetStatus.Response>(data.decodeToString())
+                        return@use OpenEnumAPIClient.UsersSetStatus.Result(body = payload)
+                    }
+                    catch (error: Exception) { throw OpenEnumAPIClient.UsersSetStatus.Failure.Decoding(error, statusCode, data) }
+                }
+                400 -> {
+                    val payload = try {
+                        json.decodeFromString<OpenEnumAPIClient.ValidationError>(data.decodeToString())
+                    } catch (error: Exception) { throw OpenEnumAPIClient.UsersSetStatus.Failure.Decoding(error, statusCode, data) }
+                    throw OpenEnumAPIClient.UsersSetStatus.Failure.BadRequest(body = payload)
+                }
+                else -> throw OpenEnumAPIClient.UsersSetStatus.Failure.Unexpected(statusCode = statusCode, data = data)
             }
         }
     }

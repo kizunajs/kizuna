@@ -622,9 +622,9 @@ case .tool_result(let result):
 
 ```kotlin
 is Event.ToolResult -> when (val result = event.data) {
-    is ToolResult.Charts_plotSignups -> points = result.value.output.points
-    is ToolResult.Weather_getForecast -> temperature = result.value.output.temperature
-    is ToolResult.CountWords -> words = result.value.output.words
+    is ToolResult.Charts_plotSignups -> points = result.output.points
+    is ToolResult.Weather_getForecast -> temperature = result.output.temperature
+    is ToolResult.CountWords -> words = result.output.words
 }
 ```
 

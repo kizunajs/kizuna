@@ -132,6 +132,18 @@ const UserPathParams = z.object({
     id: UserId,
 });
 
+const UserStatusSchema = z.discriminatedUnion('kind', [
+    z.object({
+        kind: z.literal('available'),
+        message: z.string(),
+    }),
+    z.object({
+        kind: z.literal('away'),
+        message: z.string(),
+        until: z.iso.date(),
+    }),
+]);
+
 export const usersRoutes = k.routes.users({
     listUsers: k
         .route({
@@ -503,6 +515,22 @@ export const usersRoutes = k.routes.users({
                 },
             };
         }),
+    setStatus: k
+        .route({
+            method: 'PUT',
+            path: '/users/:id/status',
+            auth: false,
+            pathParams: UserPathParams,
+            body: UserStatusSchema,
+            responses: {
+                200: UserStatusSchema,
+            },
+            summary: "Set a user's status, exercises a discriminated union declared on the route",
+        })
+        .handler(({ body }) => ({
+            status: 200,
+            body,
+        })),
     archiveUser: k
         .route({
             method: 'POST',

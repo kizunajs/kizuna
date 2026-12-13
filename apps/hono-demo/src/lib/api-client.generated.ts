@@ -363,6 +363,32 @@ export namespace API {
             | { status: 400; body: ValidationError; headers: Record<string, string> };
     }
 
+    export namespace UsersSetStatus {
+        export type Params = {
+            id: UserId;
+        };
+
+        export type Body = {
+            kind: "available";
+            message: string;
+        } | {
+            kind: "away";
+            message: string;
+            until: string;
+        };
+
+        export type Result =
+            | { status: 200; body: {
+                kind: "available";
+                message: string;
+            } | {
+                kind: "away";
+                message: string;
+                until: string;
+            }; headers: Record<string, string> }
+            | { status: 400; body: ValidationError; headers: Record<string, string> };
+    }
+
     export namespace UsersArchiveUser {
         export type Params = {
             id: UserId;
@@ -1051,6 +1077,26 @@ export interface Client {
             fetchOptions?: RequestInit;
         }, API.UsersDeleteUser.Result>;
         /**
+         * Set a user's status, exercises a discriminated union declared on the route
+         *
+         * @example
+         * const result = await client.users.setStatus({
+         *     params: {
+         *         id: '1',
+         *     },
+         *     body: {
+         *         kind: 'available',
+         *         message: 'string',
+         *     },
+         * });
+         */
+        setStatus: ClientMethod<'PUT', false, {
+            params: API.UsersSetStatus.Params;
+            body: API.UsersSetStatus.Body;
+            headers?: Record<string, string>;
+            fetchOptions?: RequestInit;
+        }, API.UsersSetStatus.Result>;
+        /**
          * Archive a user, first call returns 201, subsequent calls 200
          *
          * @example
@@ -1604,6 +1650,14 @@ const routes: GeneratedRoutes = {
             responses: {
                 200: {},
                 404: {},
+                400: {},
+            },
+        },
+        setStatus: {
+            method: 'PUT',
+            path: '/users/:id/status',
+            responses: {
+                200: {},
                 400: {},
             },
         },

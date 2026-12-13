@@ -161,19 +161,25 @@ object API {
     @JsonClassDiscriminator("kind")
     @Serializable
     sealed interface UserSessionEvent {
+        val kind: String
+        val at: Instant
+
         @SerialName("login")
         @Serializable
         data class Login(
-            val at: Instant,
+            override val at: Instant,
             val ipAddress: String,
             val userAgent: String
-        ) : UserSessionEvent
+        ) : UserSessionEvent {
+            override val kind: String get() = "login"
+        }
         @SerialName("logout")
         @Serializable
         data class Logout(
-            val at: Instant,
+            override val at: Instant,
             val reason: Reason
         ) : UserSessionEvent {
+            override val kind: String get() = "logout"
 
             @Serializable
             enum class Reason(override val wireValue: String) : KizunaQueryValue {
@@ -735,6 +741,80 @@ class APIClient(private val baseUrl: String, requestContext: RequestContext = Re
 
         sealed class Failure(message: String? = null) : Exception(message) {
             data class NotFound(val body: API.ProblemDetails) : Failure()
+            data class BadRequest(val body: APIClient.ValidationError) : Failure()
+            class Unexpected(val statusCode: Int, val data: ByteArray) : Failure("Unexpected status $statusCode")
+            class Decoding(override val cause: Throwable, val statusCode: Int, val data: ByteArray) : Failure(cause.message)
+        }
+    }
+
+    object UsersSetStatus {
+
+        @OptIn(ExperimentalSerializationApi::class)
+        @JsonClassDiscriminator("kind")
+        @Serializable
+        sealed interface Input {
+            val kind: String
+            val message: String
+
+            @SerialName("available")
+            @Serializable
+            data class Available(override val message: String) : Input {
+                override val kind: String get() = "available"
+            }
+            @SerialName("away")
+            @Serializable
+            data class Away(
+                override val message: String,
+                val until: String
+            ) : Input {
+                override val kind: String get() = "away"
+            }
+        }
+
+        @OptIn(ExperimentalSerializationApi::class)
+        @JsonClassDiscriminator("kind")
+        @Serializable
+        sealed interface Response {
+            val kind: String
+            val message: String
+
+            @SerialName("available")
+            @Serializable
+            data class Available(override val message: String) : Response {
+                override val kind: String get() = "available"
+            }
+            @SerialName("away")
+            @Serializable
+            data class Away(
+                override val message: String,
+                val until: String
+            ) : Response {
+                override val kind: String get() = "away"
+            }
+        }
+
+        data class Params(val id: API.UserId)
+
+        data class Body(val payload: Input)
+
+        sealed interface Args {
+            val params: Params
+            val body: Body
+        }
+
+        object Scope {
+            fun params(id: API.UserId): AfterParams = AfterParams(params = Params(id = id))
+        }
+
+        class AfterParams internal constructor(internal val params: Params) {
+            fun body(payload: Input): AfterBody = AfterBody(params = params, body = Body(payload = payload))
+        }
+
+        class AfterBody internal constructor(override val params: Params, override val body: Body) : Args
+
+        data class Result(val body: Response)
+
+        sealed class Failure(message: String? = null) : Exception(message) {
             data class BadRequest(val body: APIClient.ValidationError) : Failure()
             class Unexpected(val statusCode: Int, val data: ByteArray) : Failure("Unexpected status $statusCode")
             class Decoding(override val cause: Throwable, val statusCode: Int, val data: ByteArray) : Failure(cause.message)
@@ -1358,34 +1438,32 @@ class APIClient(private val baseUrl: String, requestContext: RequestContext = Re
 
             @SerialName("getForecast")
             @Serializable
-            data class GetForecast(val value: ToolCallGetForecast) : ToolCall {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
-                override val needsApproval: Boolean? get() = value.needsApproval
+            data class GetForecast(
+                override val id: String,
+                override val needsApproval: Boolean? = null,
+                val input: ToolCallGetForecastInput
+            ) : ToolCall {
+                override val name: String get() = "getForecast"
             }
             @SerialName("plotSignups")
             @Serializable
-            data class PlotSignups(val value: ToolCallPlotSignups) : ToolCall {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
-                override val needsApproval: Boolean? get() = value.needsApproval
+            data class PlotSignups(
+                override val id: String,
+                override val needsApproval: Boolean? = null,
+                val input: ToolCallPlotSignupsInput
+            ) : ToolCall {
+                override val name: String get() = "plotSignups"
             }
             @SerialName("countWords")
             @Serializable
-            data class CountWords(val value: ToolCallCountWords) : ToolCall {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
-                override val needsApproval: Boolean? get() = value.needsApproval
+            data class CountWords(
+                override val id: String,
+                override val needsApproval: Boolean? = null,
+                val input: ToolCallCountWordsInput
+            ) : ToolCall {
+                override val name: String get() = "countWords"
             }
         }
-
-        @Serializable
-        data class ToolCallGetForecast(
-            val id: String,
-            val name: String,
-            val needsApproval: Boolean? = null,
-            val input: ToolCallGetForecastInput
-        )
 
         @Serializable
         data class ToolCallGetForecastInput(
@@ -1406,26 +1484,10 @@ class APIClient(private val baseUrl: String, requestContext: RequestContext = Re
         }
 
         @Serializable
-        data class ToolCallPlotSignups(
-            val id: String,
-            val name: String,
-            val needsApproval: Boolean? = null,
-            val input: ToolCallPlotSignupsInput
-        )
-
-        @Serializable
         data class ToolCallPlotSignupsInput(val query: ToolCallPlotSignupsInputQuery)
 
         @Serializable
         data class ToolCallPlotSignupsInputQuery(val days: Int)
-
-        @Serializable
-        data class ToolCallCountWords(
-            val id: String,
-            val name: String,
-            val needsApproval: Boolean? = null,
-            val input: ToolCallCountWordsInput
-        )
 
         @Serializable
         data class ToolCallCountWordsInput(val body: ToolCallCountWordsInputBody)
@@ -1442,30 +1504,29 @@ class APIClient(private val baseUrl: String, requestContext: RequestContext = Re
 
             @SerialName("getForecast")
             @Serializable
-            data class GetForecast(val value: ToolResultGetForecast) : ToolResult {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
+            data class GetForecast(
+                override val id: String,
+                val output: ToolResultGetForecastOutput
+            ) : ToolResult {
+                override val name: String get() = "getForecast"
             }
             @SerialName("plotSignups")
             @Serializable
-            data class PlotSignups(val value: ToolResultPlotSignups) : ToolResult {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
+            data class PlotSignups(
+                override val id: String,
+                val output: ToolResultPlotSignupsOutput
+            ) : ToolResult {
+                override val name: String get() = "plotSignups"
             }
             @SerialName("countWords")
             @Serializable
-            data class CountWords(val value: ToolResultCountWords) : ToolResult {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
+            data class CountWords(
+                override val id: String,
+                val output: ToolResultCountWordsOutput
+            ) : ToolResult {
+                override val name: String get() = "countWords"
             }
         }
-
-        @Serializable
-        data class ToolResultGetForecast(
-            val id: String,
-            val name: String,
-            val output: ToolResultGetForecastOutput
-        )
 
         @Serializable
         data class ToolResultGetForecastOutput(
@@ -1481,26 +1542,12 @@ class APIClient(private val baseUrl: String, requestContext: RequestContext = Re
         }
 
         @Serializable
-        data class ToolResultPlotSignups(
-            val id: String,
-            val name: String,
-            val output: ToolResultPlotSignupsOutput
-        )
-
-        @Serializable
         data class ToolResultPlotSignupsOutput(val points: List<ToolResultPlotSignupsOutputPointsItem>)
 
         @Serializable
         data class ToolResultPlotSignupsOutputPointsItem(
             val date: String,
             val signups: Int
-        )
-
-        @Serializable
-        data class ToolResultCountWords(
-            val id: String,
-            val name: String,
-            val output: ToolResultCountWordsOutput
         )
 
         @Serializable
@@ -1621,34 +1668,22 @@ class APIClient(private val baseUrl: String, requestContext: RequestContext = Re
 
             @SerialName("notes.list")
             @Serializable
-            data class Notes_list(val value: ToolCallNotesList) : ToolCall {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
-                override val needsApproval: Boolean? get() = value.needsApproval
+            data class Notes_list(
+                override val id: String,
+                override val needsApproval: Boolean? = null
+            ) : ToolCall {
+                override val name: String get() = "notes.list"
             }
             @SerialName("notes.add")
             @Serializable
-            data class Notes_add(val value: ToolCallNotesAdd) : ToolCall {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
-                override val needsApproval: Boolean? get() = value.needsApproval
+            data class Notes_add(
+                override val id: String,
+                override val needsApproval: Boolean? = null,
+                val input: ToolCallNotesAddInput
+            ) : ToolCall {
+                override val name: String get() = "notes.add"
             }
         }
-
-        @Serializable
-        data class ToolCallNotesList(
-            val id: String,
-            val name: String,
-            val needsApproval: Boolean? = null
-        )
-
-        @Serializable
-        data class ToolCallNotesAdd(
-            val id: String,
-            val name: String,
-            val needsApproval: Boolean? = null,
-            val input: ToolCallNotesAddInput
-        )
 
         @Serializable
         data class ToolCallNotesAddInput(val body: ToolCallNotesAddInputBody)
@@ -1665,24 +1700,21 @@ class APIClient(private val baseUrl: String, requestContext: RequestContext = Re
 
             @SerialName("notes.list")
             @Serializable
-            data class Notes_list(val value: ToolResultNotesList) : ToolResult {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
+            data class Notes_list(
+                override val id: String,
+                val output: ToolResultNotesListOutput
+            ) : ToolResult {
+                override val name: String get() = "notes.list"
             }
             @SerialName("notes.add")
             @Serializable
-            data class Notes_add(val value: ToolResultNotesAdd) : ToolResult {
-                override val id: String get() = value.id
-                override val name: String get() = value.name
+            data class Notes_add(
+                override val id: String,
+                val output: ToolResultNotesAddOutput
+            ) : ToolResult {
+                override val name: String get() = "notes.add"
             }
         }
-
-        @Serializable
-        data class ToolResultNotesList(
-            val id: String,
-            val name: String,
-            val output: ToolResultNotesListOutput
-        )
 
         @Serializable
         data class ToolResultNotesListOutput(val notes: List<ToolResultNotesListOutputNotesItem>)
@@ -1691,13 +1723,6 @@ class APIClient(private val baseUrl: String, requestContext: RequestContext = Re
         data class ToolResultNotesListOutputNotesItem(
             val id: String,
             val text: String
-        )
-
-        @Serializable
-        data class ToolResultNotesAdd(
-            val id: String,
-            val name: String,
-            val output: ToolResultNotesAddOutput
         )
 
         @Serializable
@@ -2579,6 +2604,45 @@ class APIUsersClient(private val client: OkHttpClient, private val baseUrl: Stri
                     throw APIClient.UsersDeleteUser.Failure.BadRequest(body = payload)
                 }
                 else -> throw APIClient.UsersDeleteUser.Failure.Unexpected(statusCode = statusCode, data = data)
+            }
+        }
+    }
+
+    /** Set a user's status, exercises a discriminated union declared on the route */
+    @Throws(APIClient.UsersSetStatus.Failure::class)
+    suspend fun setStatus(build: APIClient.UsersSetStatus.Scope.() -> APIClient.UsersSetStatus.Args): APIClient.UsersSetStatus.Result {
+        val args = APIClient.UsersSetStatus.Scope.build()
+        val params = args.params
+        val body = args.body
+        var path = "/users/:id/status"
+        path = path.replace(":id", Kizuna.encodePathSegment(params.id))
+        val urlBuilder = Kizuna.resolveUrl(baseUrl, path)
+        val requestBody: RequestBody
+        requestBody = json.encodeToString(body.payload).toRequestBody("application/json".toMediaType())
+        var requestBuilder = Request.Builder()
+            .url(urlBuilder.build())
+            .method("PUT", requestBody)
+        for ((name, value) in requestContextHeaders) requestBuilder = requestBuilder.header(name, value)
+        requestInterceptor?.invoke(requestBuilder)
+        val httpResponse = Kizuna.send(client, requestBuilder.build(), retry)
+        return httpResponse.use {
+            responseInterceptor?.invoke(requestBuilder.build(), httpResponse)
+            val data = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { httpResponse.body?.bytes() ?: ByteArray(0) }
+            when (val statusCode = httpResponse.code) {
+                200 -> {
+                    try {
+                        val payload = json.decodeFromString<APIClient.UsersSetStatus.Response>(data.decodeToString())
+                        return@use APIClient.UsersSetStatus.Result(body = payload)
+                    }
+                    catch (error: Exception) { throw APIClient.UsersSetStatus.Failure.Decoding(error, statusCode, data) }
+                }
+                400 -> {
+                    val payload = try {
+                        json.decodeFromString<APIClient.ValidationError>(data.decodeToString())
+                    } catch (error: Exception) { throw APIClient.UsersSetStatus.Failure.Decoding(error, statusCode, data) }
+                    throw APIClient.UsersSetStatus.Failure.BadRequest(body = payload)
+                }
+                else -> throw APIClient.UsersSetStatus.Failure.Unexpected(statusCode = statusCode, data = data)
             }
         }
     }

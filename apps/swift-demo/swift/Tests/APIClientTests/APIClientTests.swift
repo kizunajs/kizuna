@@ -245,6 +245,24 @@ final class APIClientTests: XCTestCase {
         XCTAssertTrue(result.body.accepted)
     }
 
+    func testSetStatusSendsAndReadsTheUnionDeclaredOnTheRoute() async throws {
+        let result = try await client.users.setStatus(
+            .params(id: API.UserId("1")),
+            .init(payload: .away(message: "On holiday", until: "2026-12-28"))
+        )
+        XCTAssertEqual(result.body, .away(message: "On holiday", until: "2026-12-28"))
+        XCTAssertEqual(result.body.kind, "away")
+        XCTAssertEqual(result.body.message, "On holiday")
+    }
+
+    func testSetStatusSendsAVariantWithOnlySharedFields() async throws {
+        let result = try await client.users.setStatus(
+            .params(id: API.UserId("1")),
+            .init(payload: .available(message: "At my desk"))
+        )
+        XCTAssertEqual(result.body, .available(message: "At my desk"))
+    }
+
     func testGetUserPathParamWithSlashIsEncoded() async throws {
         // Without percent-encoding, /users/a/b would not match the :id route and Express
         // returns its generic HTML 404, surfacing as decoding/unexpectedStatus, not a typed error.
