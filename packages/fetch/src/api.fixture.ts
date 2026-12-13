@@ -163,6 +163,33 @@ const routes = k.routes({
                 }),
             },
         }),
+        searchUsers: k
+            .route({
+                method: 'GET',
+                path: '/users/search',
+                auth: false,
+                responses: {
+                    200: {
+                        body: z.object({
+                            users: z.array(z.string()),
+                        }),
+                        headers: z.object({
+                            'x-total-count': z.int(),
+                            'x-has-more': z.boolean(),
+                        }),
+                    },
+                },
+            })
+            .handler(() => ({
+                status: 200,
+                body: {
+                    users: ['Alice', 'Bob'],
+                },
+                headers: {
+                    'x-total-count': '42',
+                    'x-has-more': 'true',
+                },
+            })),
     },
     posts: {
         listPosts: k.route({

@@ -686,7 +686,13 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
 
         class AfterQuery internal constructor(override val query: Query) : Args
 
-        data class Result(val body: Response)
+        data class Result(
+            val body: Response,
+            val headers: Headers
+        ) {
+
+            data class Headers(val xTotalCount: Int)
+        }
 
         sealed class Failure(message: String? = null) : Exception(message) {
             data class BadRequest(val body: OpenEnumAPIClient.ValidationError) : Failure()
@@ -721,7 +727,7 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
             val headers: Headers
         ) {
 
-            data class Headers(val xRequestId: String?)
+            data class Headers(val xRequestId: String)
         }
 
         sealed class Failure(message: String? = null) : Exception(message) {
@@ -2700,7 +2706,7 @@ class OpenEnumAPIUsersClient(private val client: OkHttpClient, private val baseU
         }
     }
 
-    /** Search users, required coerced limit and cursor */
+    /** Search users, required coerced limit and cursor, and the match count in a number response header */
     @Throws(OpenEnumAPIClient.UsersSearchUsers.Failure::class)
     suspend fun searchUsers(build: OpenEnumAPIClient.UsersSearchUsers.Scope.() -> OpenEnumAPIClient.UsersSearchUsers.Args): OpenEnumAPIClient.UsersSearchUsers.Result {
         val args = OpenEnumAPIClient.UsersSearchUsers.Scope.build()
@@ -2729,7 +2735,8 @@ class OpenEnumAPIUsersClient(private val client: OkHttpClient, private val baseU
                 200 -> {
                     try {
                         val payload = json.decodeFromString<OpenEnumAPIClient.UsersSearchUsers.Response>(data.decodeToString())
-                        return@use OpenEnumAPIClient.UsersSearchUsers.Result(body = payload)
+                        val xTotalCount = Kizuna.requiredHeader<Int>(json, httpResponse, "x-total-count", isString = false)
+                        return@use OpenEnumAPIClient.UsersSearchUsers.Result(body = payload, headers = OpenEnumAPIClient.UsersSearchUsers.Result.Headers(xTotalCount = xTotalCount))
                     }
                     catch (error: Exception) { throw OpenEnumAPIClient.UsersSearchUsers.Failure.Decoding(error, statusCode, data) }
                 }
@@ -2767,7 +2774,7 @@ class OpenEnumAPIUsersClient(private val client: OkHttpClient, private val baseU
                 200 -> {
                     try {
                         val payload = json.decodeFromString<OpenEnumAPI.User>(data.decodeToString())
-                        val xRequestId = httpResponse.header("x-request-id")
+                        val xRequestId = Kizuna.requiredHeader<String>(json, httpResponse, "x-request-id", isString = true)
                         return@use OpenEnumAPIClient.UsersGetUser.Result(body = payload, headers = OpenEnumAPIClient.UsersGetUser.Result.Headers(xRequestId = xRequestId))
                     }
                     catch (error: Exception) { throw OpenEnumAPIClient.UsersGetUser.Failure.Decoding(error, statusCode, data) }
@@ -4612,6 +4619,15 @@ private object Kizuna {
             is JsonArray -> JsonArray(element.map { sortJsonKeys(it) })
             else -> element
         }
+    }
+
+    inline fun <reified Value> header(json: Json, response: Response, name: String, isString: Boolean): Value? {
+        val text = response.header(name) ?: return null
+        return json.decodeFromJsonElement<Value>(if (isString) JsonPrimitive(text) else json.parseToJsonElement(text))
+    }
+
+    inline fun <reified Value> requiredHeader(json: Json, response: Response, name: String, isString: Boolean): Value {
+        return header<Value>(json, response, name, isString) ?: throw SerializationException("The response has no $name header.")
     }
 
     fun stringifyQueryValue(value: Any): List<String> {

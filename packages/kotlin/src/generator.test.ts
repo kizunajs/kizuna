@@ -715,7 +715,72 @@ describe('Kotlin generator: responseHeaders', () => {
             ],
         }).api;
         const output = generateKotlinClient(contract, baseConfig);
-        expect(output).toContain('httpResponse.header("x-request-id")');
+        expect(output).toContain('val xRequestId = Kizuna.header<String>(json, httpResponse, "x-request-id", isString = true)');
+    });
+
+    it('reads a required header and a number header as their declared types', () => {
+        const contract = defineConfig({
+            routes: [
+                {
+                    searchUsers: {
+                        method: 'GET',
+                        path: '/users/search',
+                        responses: {
+                            200: {
+                                body: z.object({
+                                    ids: z.array(z.string()),
+                                }),
+                                headers: z.object({
+                                    'x-request-id': z.string(),
+                                    'x-total-count': z.int(),
+                                }),
+                            },
+                        },
+                    },
+                },
+            ],
+        }).api;
+        const output = generateKotlinClient(contract, baseConfig);
+        expect(output).toContain('val xRequestId: String,');
+        expect(output).toContain('val xTotalCount: Int');
+        expect(output).toContain('val xRequestId = Kizuna.requiredHeader<String>(json, httpResponse, "x-request-id", isString = true)');
+        expect(output).toContain('val xTotalCount = Kizuna.requiredHeader<Int>(json, httpResponse, "x-total-count", isString = false)');
+    });
+
+    it('passes null for a header a status leaves out', () => {
+        const contract = defineConfig({
+            routes: [
+                {
+                    createTask: {
+                        method: 'POST',
+                        path: '/tasks',
+                        responses: {
+                            200: {
+                                body: z.object({
+                                    id: z.string(),
+                                }),
+                                headers: z.object({
+                                    'x-request-id': z.string(),
+                                }),
+                            },
+                            201: {
+                                body: z.object({
+                                    id: z.string(),
+                                }),
+                                headers: z.object({
+                                    location: z.string(),
+                                }),
+                            },
+                        },
+                    },
+                },
+            ],
+        }).api;
+        const output = generateKotlinClient(contract, baseConfig);
+        expect(output).toContain('val xRequestId: String?');
+        expect(output).toContain('val location: String?');
+        expect(output).toContain('Headers(xRequestId = xRequestId, location = null)');
+        expect(output).toContain('Headers(xRequestId = null, location = location)');
     });
 
     it('routes without responseHeaders emit Response with body only', () => {

@@ -118,6 +118,16 @@ export namespace API {
             | { status: 400; body: ValidationError; headers: Record<string, string> };
     }
 
+    export namespace UsersSearchUsers {
+        export type Result =
+            | { status: 200; body: {
+                users: Array<string>;
+            }; headers: {
+                "x-total-count": number;
+                "x-has-more": boolean;
+            } };
+    }
+
     export namespace PostsListPosts {
         export type Result =
             | { status: 200; body: {
@@ -476,6 +486,14 @@ export interface Client {
             headers?: Record<string, string>;
             fetchOptions?: RequestInit;
         }, API.UsersListUsers.Result>;
+        /**
+         * @example
+         * const result = await client.users.searchUsers();
+         */
+        searchUsers: ClientMethod<'GET', false, {
+            headers?: Record<string, string>;
+            fetchOptions?: RequestInit;
+        }, API.UsersSearchUsers.Result>;
     };
     posts: {
         /**
@@ -842,6 +860,13 @@ const routes: GeneratedRoutes = {
                 400: {},
             },
         },
+        searchUsers: {
+            method: 'GET',
+            path: '/users/search',
+            responses: {
+                200: { headers: { 'x-total-count': 'number', 'x-has-more': 'boolean' } },
+            },
+        },
     },
     posts: {
         listPosts: {
@@ -1123,17 +1148,27 @@ export const createClient = (config: ClientConfig & { requestContext?: RequestCo
 
 /**
  * What the client knows about one response: nothing for a body it reads as
- * JSON, how to read one that is not, the media type for one that streams.
+ * JSON, how to read one that is not, the media type for one that streams,
+ * and which headers hold a number or a boolean.
  */
 export type GeneratedResponse =
-    | Record<string, never>
+    | {
+          headers?: ParsedHeaders;
+      }
     | {
           read: 'bytes' | 'text';
+          headers?: ParsedHeaders;
       }
     | {
           stream: true;
           contentType: string;
+          headers?: ParsedHeaders;
       };
+
+/**
+ * The response headers that hold a number or a boolean, by lowercase name.
+ */
+export type ParsedHeaders = Record<string, 'number' | 'boolean'>;
 
 /**
  * One route in the table: how to reach it, and how to read each status it
@@ -1236,6 +1271,20 @@ interface CallArgs {
     headers?: Record<string, string | undefined>;
     fetchOptions?: RequestInit;
 }
+
+/**
+ * A header's text as the number or boolean its schema declares. Text that is
+ * neither stays as it came, the way the server reads a query value.
+ */
+const parseHeader = (text: string, kind: 'number' | 'boolean'): string | number | boolean => {
+    if (kind === 'boolean') {
+        if (text === 'true') return true;
+        if (text === 'false') return false;
+        return text;
+    }
+    const number = Number(text);
+    return Number.isNaN(number) ? text : number;
+};
 
 /**
  * Dates go on the wire as ISO 8601, everything else as String gives it.
@@ -1606,11 +1655,12 @@ const buildMethod = (route: GeneratedRoute, config: ClientConfig) => {
         };
 
         const response = await send(url, await prepare(), route, config);
-        const responseHeaders: Record<string, string> = {};
-        response.headers.forEach((value, name) => {
-            responseHeaders[name] = value;
-        });
         const declared = route.responses[response.status];
+        const responseHeaders: Record<string, string | number | boolean> = {};
+        response.headers.forEach((value, name) => {
+            const kind = declared?.headers?.[name];
+            responseHeaders[name] = kind === undefined ? value : parseHeader(value, kind);
+        });
         if (declared !== undefined && 'stream' in declared && response.body !== null) {
             const essence = (declared.contentType.split(';')[0] ?? '').trim().toLowerCase();
             const reconnect = essence === 'text/event-stream' && IDEMPOTENT_METHODS.has(route.method) ? config.reconnect : undefined;

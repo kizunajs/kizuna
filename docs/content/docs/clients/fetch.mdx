@@ -290,6 +290,8 @@ type ListUsersResponse = {
 };
 ```
 
+A status that declares response `headers` types them from its schema. A `z.int()` or `z.boolean()` header arrives as a number or a boolean, and any other header as its text.
+
 Every route's types are in the namespace, so `API.UsersListUsers.Query` is what `listUsers` takes as `query`, and `API.UsersListUsers.Result` is what it resolves to. [Wrapping the client](/docs/extend/wrap-fetch-client) builds on them.
 
 ## Streams

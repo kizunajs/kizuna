@@ -207,6 +207,28 @@ describe('KizunaClient', () => {
         expect(result.headers['x-request-id']).toBe('trace-123');
     });
 
+    it('keeps a number header as text when the text is not a number', async () => {
+        const fetchMock = stubFetch(
+            200,
+            {
+                users: [],
+            },
+            {
+                'x-total-count': 'many',
+                'x-has-more': 'false',
+            }
+        );
+        const client = createClient({
+            baseUrl: 'http://localhost:3000',
+            fetch: fetchMock,
+        });
+
+        const result = await client.users.searchUsers();
+
+        expect(result.headers['x-total-count']).toBe('many');
+        expect(result.headers['x-has-more']).toBe(false);
+    });
+
     it('forwards baseHeaders', async () => {
         const fetchMock = stubFetch(200, {
             id: '1',

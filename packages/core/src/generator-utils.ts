@@ -185,18 +185,29 @@ export const statusToCamelCase = (status: number): string => {
 export const isSuccessStatus = (status: number): boolean => status >= 200 && status < 300;
 
 /**
- * Merges per-status response header fields into one list, marking fields that
- * are not present on every status as optional.
+ * Merges the response headers of every success status into one list. A header
+ * is required only when every status declares it as required.
  */
 export const mergeHeaderFields = <Field extends { name: string; optional: boolean }>(perStatusHeaders: Field[][]): Field[] => {
-    const nonEmpty = perStatusHeaders.filter((fields) => fields.length > 0);
-    if (nonEmpty.length === 0) return [];
-    const first = nonEmpty[0]!;
-    return first.map((field) => {
-        const universallyPresent = nonEmpty.every((fields) => fields.some((candidate) => candidate.name === field.name));
-        return universallyPresent ? field : { ...field, optional: true };
+    const merged = new Map<string, Field>();
+    for (const field of perStatusHeaders.flat()) {
+        if (!merged.has(field.name)) merged.set(field.name, field);
+    }
+    return [...merged.values()].map((field) => {
+        const required = perStatusHeaders.every((fields) =>
+            fields.some((candidate) => candidate.name === field.name && !candidate.optional)
+        );
+        return required ? field : { ...field, optional: true };
     });
 };
+
+const PARSED_HEADER_TYPES: ReadonlySet<string> = new Set(['number', 'int', 'bigint', 'boolean']);
+
+/**
+ * Whether a header's text is its value as a string, like a date or an enum
+ * value. A number or a boolean is written as its JSON literal instead.
+ */
+export const isStringHeader = (schema: z.core.$ZodType): boolean => !PARSED_HEADER_TYPES.has(resolveBaseType(schema));
 
 /**
  * Whether a media type is JSON-serialized: `application/json` or any
