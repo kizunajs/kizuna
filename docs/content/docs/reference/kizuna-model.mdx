@@ -54,6 +54,16 @@ With `Kizuna.model`:
 - **Swift**: an object becomes `public struct User`, a `z.enum` becomes `public enum EventKind`, and a `z.discriminatedUnion` becomes an enum with one case per branch, shared across all routes that reference it
 - **Kotlin**: an object becomes `@Serializable data class User`, a `z.enum` becomes `enum class EventKind`, and a `z.discriminatedUnion` becomes a sealed class, shared across all routes that reference it
 
+## One title per model
+
+Every client names a model's type after its title, so two models can't share one. `defineConfig` throws when they do:
+
+```
+Two models are titled "Task", one used by "tasks.getTask" and another by "tasks.getArchivedTask". Give each its own title.
+```
+
+The same model used by many routes is fine, and so is a copy made with `.describe()` or `.meta()`.
+
 ## A model that will gain members
 
 An enum or discriminated union that gets new members later, like the kinds of activity in a feed, is `extensible`:

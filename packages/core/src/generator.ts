@@ -5,7 +5,7 @@ import type { Routes, RouteDefinition } from './types.js';
 import type { ApiDefinition } from './api-definition.js';
 import { isRouteDefinition } from './handler-pipeline.js';
 import { describeIssue, pluginRoutesOf, servedJobsOf } from './plugin-server.js';
-import { globalRegistrySchemas, readMetaDescription, readModelSchema } from './zod-internals.js';
+import { findModels, readMetaDescription, readMetaId } from './zod-internals.js';
 import type { GeneratedFile } from './config.js';
 import type { z } from 'zod';
 
@@ -220,56 +220,22 @@ export interface WalkApiOptions {
     skipHidden?: boolean;
 }
 
-const isSchema = (value: unknown): value is z.core.$ZodType =>
-    typeof value === 'object' && value !== null && '_zod' in value && typeof (value as z.core.$ZodType)._zod?.def?.type === 'string';
-
-/**
- * Every `Kizuna.model` schema reachable from a value, found by walking its
- * schemas and whatever plain objects and lists hold them.
- */
-const reachModels = (value: unknown, models: Map<z.core.$ZodType, string>, found: Set<z.core.$ZodType>, seen: Set<unknown>): void => {
-    if (typeof value !== 'object' || value === null || seen.has(value)) return;
-    seen.add(value);
-    if (isSchema(value)) {
-        const model = readModelSchema(value);
-        if (model !== undefined && models.has(model)) found.add(model);
-        const def = value._zod.def as unknown as Record<string, unknown>;
-        for (const [key, child] of Object.entries(def)) {
-            if (key === 'checks') continue;
-            if (key === 'getter' && typeof child === 'function') {
-                reachModels((child as () => unknown)(), models, found, seen);
-                continue;
-            }
-            reachModels(child, models, found, seen);
-        }
-        return;
-    }
-    for (const child of Array.isArray(value) ? value : Object.values(value)) {
-        reachModels(child, models, found, seen);
-    }
-};
-
 /**
  * The named models the given routes use, sorted by name, each with the plugin
  * that brought it when none of the app's own routes use it.
  */
 const modelsOf = (entries: ReadonlyArray<{ route: RouteDefinition; plugin: GeneratorPluginInfo | undefined }>): GeneratorModelContext[] => {
-    const models = new Map<z.core.$ZodType, string>();
-    for (const [id, schema] of globalRegistrySchemas()) models.set(schema, id);
-
     const owners = new Map<z.core.$ZodType, GeneratorPluginInfo | undefined>();
     const appFirst = [...entries].sort((left, right) => Number(left.plugin !== undefined) - Number(right.plugin !== undefined));
     for (const { route, plugin } of appFirst) {
-        const found = new Set<z.core.$ZodType>();
-        reachModels(route, models, found, new Set());
-        for (const schema of found) {
+        for (const schema of findModels(route)) {
             if (!owners.has(schema)) owners.set(schema, plugin);
         }
     }
 
     return [...owners]
         .map(([schema, plugin]) => ({
-            name: models.get(schema)!,
+            name: readMetaId(schema)!,
             schema: schema as z.ZodType,
             description: readMetaDescription(schema),
             plugin,
