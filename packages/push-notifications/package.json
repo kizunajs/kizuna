@@ -1,6 +1,6 @@
 {
   "name": "@kizunajs/push-notifications",
-  "version": "2.0.0-beta.58",
+  "version": "2.0.0-beta.59",
   "private": true,
   "description": "Push notifications plugin for Kizuna.js: send to iPhone and Android apps through APNs and FCM",
   "keywords": [
