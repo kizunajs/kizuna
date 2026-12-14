@@ -1,0 +1,66 @@
+---
+title: startSandbox
+description: Start your API in the sandbox from a test, and wait until it answers.
+---
+
+Starts your API where it [can't reach another machine](/docs/testing), and resolves once it answers:
+
+```ts
+import { startSandbox } from 'kizunajs/testing';
+```
+
+## Parameters
+
+```ts
+startSandbox(options: StartSandboxOptions): Promise<Sandbox>
+```
+
+| Option    | Type       | Required | Description                                                                                   |
+| --------- | ---------- | -------- | --------------------------------------------------------------------------------------------- |
+| `command` | `string`   | Yes      | The command that starts your API, as you type it in a terminal                                |
+| `url`     | `string`   | Yes      | An address your API serves. The sandbox has started once it answers with a status below `500` |
+| `allow`   | `string[]` | No       | Other machines the API may reach, each a host or `host:port`                                  |
+| `cwd`     | `string`   | No       | The folder the command runs in                                                                |
+| `env`     | `object`   | No       | Environment variables for the command, added to the ones the test has                         |
+| `timeout` | `number`   | No       | How long to wait for the first answer, in milliseconds. One minute when left out              |
+
+## Returns
+
+A `Sandbox` with one function, `stop`, which ends the command and every process it started. The API also stops when the test process does, like on Ctrl+C.
+
+`startSandbox` rejects in three cases:
+
+- Something already answers at `url`. It could be a server outside the sandbox, so the tests never run against it.
+- The command ends before the API answers.
+- The API doesn't answer in time, or still answers with a `5xx`.
+
+## Example
+
+```ts title="tests/setup.ts"
+import { startSandbox } from 'kizunajs/testing';
+
+export default async function setup() {
+    const sandbox = await startSandbox({
+        command: 'next dev -p 3201',
+        url: 'http://localhost:3201/api/health',
+        env: {
+            DATABASE_URL: 'postgres://localhost/tasks_test',
+        },
+    });
+
+    return sandbox.stop;
+}
+```
+
+## `createSandboxEnv`
+
+A test runner that starts processes itself needs only the environment. `createSandboxEnv` returns a copy of yours that puts a Node process in the sandbox, with the hosts to allow as its second argument:
+
+```ts title="tests/start-api.ts"
+import { spawn } from 'node:child_process';
+import { createSandboxEnv } from 'kizunajs/testing';
+
+const server = spawn('next', ['dev', '-p', '3201'], {
+    env: createSandboxEnv(process.env, ['postgres']),
+});
+```

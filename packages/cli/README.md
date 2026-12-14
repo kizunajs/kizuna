@@ -22,6 +22,14 @@ kizuna generate --check
 
 The same work without writing. Names whatever has fallen behind and exits `1`, for a pipeline to fail on.
 
+```sh
+kizuna sandbox -- next dev
+```
+
+Runs a command that can't reach another machine, so a test never sends a real email. Pass `--allow <host>` to let one through.
+
 ## Documentation
 
 [Configuration](https://kizunajs.com/docs/configuration)
+
+[Testing](https://kizunajs.com/docs/testing)

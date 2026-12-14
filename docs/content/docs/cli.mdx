@@ -1,9 +1,9 @@
 ---
 title: CLI
-description: Write your types and clients, print the routes your config serves, and compare an API against a git ref.
+description: Write your types and clients, print the routes your config serves, compare an API against a git ref, and run it in a sandbox.
 ---
 
-`@kizunajs/cli` is the `kizuna` command. It reads your [config](/docs/config) and answers three questions: what should be generated, what does this API serve, and what did this change cost a caller.
+`@kizunajs/cli` is the `kizuna` command. It reads your [config](/docs/config) and answers three questions: what should be generated, what does this API serve, and what did this change cost a caller. It also runs your API in a [sandbox](/docs/testing) for tests.
 
 <InstallTabs packageName="-D @kizunajs/cli" />
 
@@ -12,8 +12,9 @@ description: Write your types and clients, print the routes your config serves, 
 | `kizuna generate` | Writes `kizuna.types.ts`, every client the config declares, and the snapshot |
 | `kizuna routes`   | Prints every route the config serves                                         |
 | `kizuna diff`     | Compares the config against the same config at a git ref                     |
+| `kizuna sandbox`  | Runs a command that can't reach another machine                              |
 
-`--config <path>` points any of them at a config other than `kizuna.config.ts`.
+`--config <path>` points the first three at a config other than `kizuna.config.ts`.
 
 ## `kizuna generate`
 
@@ -135,6 +136,24 @@ Two snapshots can also be compared directly, with no git and no config:
 kizuna diff --from base.yaml --to .kizuna/snapshot.yaml
 ```
 
+## `kizuna sandbox`
+
+Runs the command after `--` so that no Node process in it can reach another machine:
+
+```sh title="Terminal"
+kizuna sandbox -- next dev
+```
+
+A blocked connection fails, and the terminal names its host:
+
+```text
+[kizuna] Blocked api.resend.com:443. Pass --allow api.resend.com to let it through.
+```
+
+`--allow <host>` lets one host through. Repeat it for more. The command's exit code becomes its own, so a pipeline can run a whole test suite in it.
+
+See [Testing](/docs/testing) for end-to-end tests, and for what the sandbox covers.
+
 ## Scripts
 
 ```json title="package.json"
@@ -150,3 +169,4 @@ kizuna diff --from base.yaml --to .kizuna/snapshot.yaml
 
 - [Configuration](/docs/config)
 - [Breaking changes](/docs/breaking-changes)
+- [Testing](/docs/testing)

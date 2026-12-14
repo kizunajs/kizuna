@@ -21,6 +21,8 @@
         "protected-resource-metadata-schema",
         "is-validation-error",
         "is-undeclared-response-error",
+        "is-sandbox",
+        "start-sandbox",
         "generate-openapi",
         "openapi-plugin",
         "generate-swift-client",
