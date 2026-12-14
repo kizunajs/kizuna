@@ -110,6 +110,19 @@ export namespace API {
     };
 
     /**
+     * A phone or tablet that gets push notifications.
+     */
+    export type PushDevice = {
+        provider: "apns";
+        token: string;
+        environment: "sandbox" | "production";
+        bundleId: string;
+    } | {
+        provider: "fcm";
+        token: string;
+    };
+
+    /**
      * A role a caller holds.
      */
     export type Role = "admin" | "owner";
@@ -967,6 +980,27 @@ export namespace API {
             | { status: 200; body: Photo; headers: Record<string, string> }
             | { status: 400; body: ValidationError; headers: Record<string, string> };
     }
+
+    export namespace DevicesRegisterDevice {
+        export type Body = PushDevice;
+
+        export type Result =
+            | { status: 204; body: undefined; headers: Record<string, string> }
+            | { status: 401; body: GuardDenial; headers: {
+                "www-authenticate": string;
+            } }
+            | { status: 403; body: GuardDenial; headers: Record<string, string> }
+            | { status: 400; body: ValidationError; headers: Record<string, string> };
+    }
+
+    export namespace DevicesSendTestNotification {
+        export type Result =
+            | { status: 204; body: undefined; headers: Record<string, string> }
+            | { status: 401; body: GuardDenial; headers: {
+                "www-authenticate": string;
+            } }
+            | { status: 403; body: GuardDenial; headers: Record<string, string> };
+    }
 }
 
 export interface Client {
@@ -1675,6 +1709,36 @@ export interface Client {
             fetchOptions?: RequestInit;
         }, API.PhotosSetCoverPhoto.Result>;
     };
+    devices: {
+        /**
+         * Register this device for push notifications
+         *
+         * @example
+         * const result = await client.devices.registerDevice({
+         *     body: {
+         *         provider: 'apns',
+         *         token: 'string',
+         *         environment: 'sandbox',
+         *         bundleId: '1',
+         *     },
+         * });
+         */
+        registerDevice: ClientMethod<'POST', false, {
+            body: API.DevicesRegisterDevice.Body;
+            headers?: Record<string, string>;
+            fetchOptions?: RequestInit;
+        }, API.DevicesRegisterDevice.Result>;
+        /**
+         * Send a test notification to every device you registered
+         *
+         * @example
+         * const result = await client.devices.sendTestNotification();
+         */
+        sendTestNotification: ClientMethod<'POST', false, {
+            headers?: Record<string, string>;
+            fetchOptions?: RequestInit;
+        }, API.DevicesSendTestNotification.Result>;
+    };
 }
 
 /**
@@ -2134,6 +2198,27 @@ const routes: GeneratedRoutes = {
             responses: {
                 200: {},
                 400: {},
+            },
+        },
+    },
+    devices: {
+        registerDevice: {
+            method: 'POST',
+            path: '/me/devices',
+            responses: {
+                204: {},
+                401: {},
+                403: {},
+                400: {},
+            },
+        },
+        sendTestNotification: {
+            method: 'POST',
+            path: '/me/devices/test-notification',
+            responses: {
+                204: {},
+                401: {},
+                403: {},
             },
         },
     },

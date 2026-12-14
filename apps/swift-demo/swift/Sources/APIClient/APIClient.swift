@@ -592,6 +592,95 @@ public enum API {
         }
     }
 
+    /// A phone or tablet that gets push notifications.
+    public enum PushDevice: Codable, Sendable, Equatable {
+        public struct Apns: Codable, Sendable, Equatable {
+
+            public enum Environment: String, Codable, Sendable {
+                case sandbox = "sandbox"
+                case production = "production"
+            }
+            public let provider: String
+            public let token: String
+            public let environment: Environment
+            public let bundleId: String
+
+            public init(
+                provider: String,
+                token: String,
+                environment: Environment,
+                bundleId: String
+            ) {
+                self.provider = provider
+                self.token = token
+                self.environment = environment
+                self.bundleId = bundleId
+            }
+        }
+        public struct Fcm: Codable, Sendable, Equatable {
+            public let provider: String
+            public let token: String
+
+            public init(
+                provider: String,
+                token: String
+            ) {
+                self.provider = provider
+                self.token = token
+            }
+        }
+        case apns(Apns)
+        case fcm(Fcm)
+        public static func apns(token: String, environment: Apns.Environment, bundleId: String) -> PushDevice {
+            .apns(Apns(provider: "apns", token: token, environment: environment, bundleId: bundleId))
+        }
+        public static func fcm(token: String) -> PushDevice {
+            .fcm(Fcm(provider: "fcm", token: token))
+        }
+
+        public var provider: String {
+            switch self {
+            case .apns(let payload): return payload.provider
+            case .fcm(let payload): return payload.provider
+            }
+        }
+
+        public var token: String {
+            switch self {
+            case .apns(let payload): return payload.token
+            case .fcm(let payload): return payload.token
+            }
+        }
+
+        private enum DiscriminatorKey: String, CodingKey {
+            case discriminator = "provider"
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: DiscriminatorKey.self)
+            let kind = try container.decode(String.self, forKey: .discriminator)
+            let single = try decoder.singleValueContainer()
+            switch kind {
+            case "apns":
+                self = .apns(try single.decode(Apns.self))
+            case "fcm":
+                self = .fcm(try single.decode(Fcm.self))
+            default:
+                throw DecodingError.dataCorruptedError(forKey: .discriminator, in: container, debugDescription: "Unknown discriminator: \(kind)")
+            }
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var single = encoder.singleValueContainer()
+            switch self {
+            case .apns(let payload):
+                try single.encode(payload)
+            case .fcm(let payload):
+                try single.encode(payload)
+            }
+        }
+    }
+
     public struct UserId: RawRepresentable, Codable, Hashable, Sendable {
         public let rawValue: String
 
@@ -808,6 +897,10 @@ public final class APIClient: Sendable {
 
     public var photos: APIPhotosClient {
         APIPhotosClient(client: self)
+    }
+
+    public var devices: APIDevicesClient {
+        APIDevicesClient(client: self)
     }
 
     public enum UsersListUsers {
@@ -4258,6 +4351,57 @@ public final class APIClient: Sendable {
             }
         }
     }
+
+    public enum DevicesRegisterDevice {
+
+        public struct Body: Sendable {
+            public let payload: API.PushDevice
+
+            public init(payload: API.PushDevice) {
+                self.payload = payload
+            }
+
+            public static func body(_ value: API.PushDevice) -> Self {
+                .init(payload: value)
+            }
+        }
+
+        public enum Failure: Swift.Error, Sendable, KizunaDecodableFailure {
+            case requestFailed(Swift.Error)
+            case invalidRequest
+            case cancelled
+            case invalidResponse
+            case decoding(Swift.Error, statusCode: Int, data: Foundation.Data)
+            case unexpectedStatus(Int, Foundation.Data)
+            case unauthorized(API.GuardDenial)
+            case forbidden(API.GuardDenial)
+            case badRequest(APIClient.ValidationError)
+
+            public var isCancelled: Bool {
+                if case .cancelled = self { return true }
+                return false
+            }
+        }
+    }
+
+    public enum DevicesSendTestNotification {
+
+        public enum Failure: Swift.Error, Sendable, KizunaDecodableFailure {
+            case requestFailed(Swift.Error)
+            case invalidRequest
+            case cancelled
+            case invalidResponse
+            case decoding(Swift.Error, statusCode: Int, data: Foundation.Data)
+            case unexpectedStatus(Int, Foundation.Data)
+            case unauthorized(API.GuardDenial)
+            case forbidden(API.GuardDenial)
+
+            public var isCancelled: Bool {
+                if case .cancelled = self { return true }
+                return false
+            }
+        }
+    }
 }
 
 public struct APIUsersClient: Sendable {
@@ -5486,6 +5630,63 @@ public struct APIPhotosClient: Sendable {
             throw APIClient.PhotosSetCoverPhoto.Failure.badRequest(payload)
         default:
             throw APIClient.PhotosSetCoverPhoto.Failure.unexpectedStatus(statusCode, data)
+        }
+    }
+}
+
+public struct APIDevicesClient: Sendable {
+    private let client: APIClient
+
+    init(client: APIClient) {
+        self.client = client
+    }
+
+    /// Register this device for push notifications
+    public func registerDevice(_ body: APIClient.DevicesRegisterDevice.Body) async throws(APIClient.DevicesRegisterDevice.Failure) {
+        let path = "/me/devices"
+        let url = try Kizuna.makeURL(baseURL: client.baseURL, path: path, queryItems: [], failure: APIClient.DevicesRegisterDevice.Failure.self)
+        var request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: client.timeout)
+        request.httpMethod = "POST"
+        for (name, value) in client.requestContextHeaders { request.setValue(value, forHTTPHeaderField: name) }
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        try Kizuna.encodeBody(&request, value: body.payload, using: client.encoder, failure: APIClient.DevicesRegisterDevice.Failure.self)
+        let (data, statusCode, _) = try await Kizuna.send(&request, session: client.session, retry: client.retry, requestMiddleware: client.requestMiddleware, responseMiddleware: client.responseMiddleware, failure: APIClient.DevicesRegisterDevice.Failure.self)
+        switch statusCode {
+        case 204:
+            return
+        case 401:
+            let payload = try Kizuna.decode(API.GuardDenial.self, from: data, using: client.decoder, statusCode: statusCode, failure: APIClient.DevicesRegisterDevice.Failure.self)
+            throw APIClient.DevicesRegisterDevice.Failure.unauthorized(payload)
+        case 403:
+            let payload = try Kizuna.decode(API.GuardDenial.self, from: data, using: client.decoder, statusCode: statusCode, failure: APIClient.DevicesRegisterDevice.Failure.self)
+            throw APIClient.DevicesRegisterDevice.Failure.forbidden(payload)
+        case 400:
+            let payload = try Kizuna.decode(APIClient.ValidationError.self, from: data, using: client.decoder, statusCode: statusCode, failure: APIClient.DevicesRegisterDevice.Failure.self)
+            throw APIClient.DevicesRegisterDevice.Failure.badRequest(payload)
+        default:
+            throw APIClient.DevicesRegisterDevice.Failure.unexpectedStatus(statusCode, data)
+        }
+    }
+
+    /// Send a test notification to every device you registered
+    public func sendTestNotification() async throws(APIClient.DevicesSendTestNotification.Failure) {
+        let path = "/me/devices/test-notification"
+        let url = try Kizuna.makeURL(baseURL: client.baseURL, path: path, queryItems: [], failure: APIClient.DevicesSendTestNotification.Failure.self)
+        var request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: client.timeout)
+        request.httpMethod = "POST"
+        for (name, value) in client.requestContextHeaders { request.setValue(value, forHTTPHeaderField: name) }
+        let (data, statusCode, _) = try await Kizuna.send(&request, session: client.session, retry: client.retry, requestMiddleware: client.requestMiddleware, responseMiddleware: client.responseMiddleware, failure: APIClient.DevicesSendTestNotification.Failure.self)
+        switch statusCode {
+        case 204:
+            return
+        case 401:
+            let payload = try Kizuna.decode(API.GuardDenial.self, from: data, using: client.decoder, statusCode: statusCode, failure: APIClient.DevicesSendTestNotification.Failure.self)
+            throw APIClient.DevicesSendTestNotification.Failure.unauthorized(payload)
+        case 403:
+            let payload = try Kizuna.decode(API.GuardDenial.self, from: data, using: client.decoder, statusCode: statusCode, failure: APIClient.DevicesSendTestNotification.Failure.self)
+            throw APIClient.DevicesSendTestNotification.Failure.forbidden(payload)
+        default:
+            throw APIClient.DevicesSendTestNotification.Failure.unexpectedStatus(statusCode, data)
         }
     }
 }

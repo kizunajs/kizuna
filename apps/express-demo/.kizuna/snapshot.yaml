@@ -2802,6 +2802,178 @@ routes:
             optional: false
             schema:
               kind: record
+  devices.registerDevice:
+    method: POST
+    path: /me/devices
+    statuses:
+      - 204
+      - 401
+      - 403
+    deprecated: false
+    body:
+      kind: union
+      options:
+        - kind: object
+          fields:
+            provider:
+              optional: false
+              schema:
+                kind: enum
+                values:
+                  - apns
+            token:
+              optional: false
+              schema:
+                kind: string
+            environment:
+              optional: false
+              schema:
+                kind: enum
+                values:
+                  - production
+                  - sandbox
+            bundleId:
+              optional: false
+              schema:
+                kind: string
+        - kind: object
+          fields:
+            provider:
+              optional: false
+              schema:
+                kind: enum
+                values:
+                  - fcm
+            token:
+              optional: false
+              schema:
+                kind: string
+    responses:
+      "204":
+        kind: void
+      "401":
+        kind: object
+        fields:
+          type:
+            optional: false
+            schema:
+              kind: string
+          title:
+            optional: false
+            schema:
+              kind: string
+          status:
+            optional: false
+            schema:
+              kind: number
+          detail:
+            optional: false
+            schema:
+              kind: string
+          code:
+            optional: true
+            schema:
+              kind: enum
+              values:
+                - expired_token
+                - forbidden
+                - not_found
+                - unauthenticated
+      "403":
+        kind: object
+        fields:
+          type:
+            optional: false
+            schema:
+              kind: string
+          title:
+            optional: false
+            schema:
+              kind: string
+          status:
+            optional: false
+            schema:
+              kind: number
+          detail:
+            optional: false
+            schema:
+              kind: string
+          code:
+            optional: true
+            schema:
+              kind: enum
+              values:
+                - expired_token
+                - forbidden
+                - not_found
+                - unauthenticated
+  devices.sendTestNotification:
+    method: POST
+    path: /me/devices/test-notification
+    statuses:
+      - 204
+      - 401
+      - 403
+    deprecated: false
+    responses:
+      "204":
+        kind: void
+      "401":
+        kind: object
+        fields:
+          type:
+            optional: false
+            schema:
+              kind: string
+          title:
+            optional: false
+            schema:
+              kind: string
+          status:
+            optional: false
+            schema:
+              kind: number
+          detail:
+            optional: false
+            schema:
+              kind: string
+          code:
+            optional: true
+            schema:
+              kind: enum
+              values:
+                - expired_token
+                - forbidden
+                - not_found
+                - unauthenticated
+      "403":
+        kind: object
+        fields:
+          type:
+            optional: false
+            schema:
+              kind: string
+          title:
+            optional: false
+            schema:
+              kind: string
+          status:
+            optional: false
+            schema:
+              kind: number
+          detail:
+            optional: false
+            schema:
+              kind: string
+          code:
+            optional: true
+            schema:
+              kind: enum
+              values:
+                - expired_token
+                - forbidden
+                - not_found
+                - unauthenticated
   mcp.endpoint:
     method: POST
     path: /mcp

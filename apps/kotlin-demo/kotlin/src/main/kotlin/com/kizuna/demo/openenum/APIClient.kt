@@ -506,6 +506,86 @@ object OpenEnumAPI {
         )
     }
 
+    /** A phone or tablet that gets push notifications. */
+    @Serializable(with = PushDevice.Serializer::class)
+    sealed interface PushDevice {
+        val provider: String
+        val token: String?
+
+        @SerialName("apns")
+        @Serializable
+        data class Apns(
+            override val token: String,
+            val environment: Environment,
+            val bundleId: String
+        ) : PushDevice {
+            override val provider: String get() = "apns"
+
+            @Serializable(with = Environment.Serializer::class)
+            sealed interface Environment : KizunaQueryValue {
+                data object SANDBOX : Environment {
+                    override val wireValue: String = "sandbox"
+                }
+                data object PRODUCTION : Environment {
+                    override val wireValue: String = "production"
+                }
+                data class Unknown(override val wireValue: String) : Environment
+
+                companion object {
+                    fun fromWireValue(wireValue: String): Environment = when (wireValue) {
+                        "sandbox" -> SANDBOX
+                        "production" -> PRODUCTION
+                        else -> Unknown(wireValue)
+                    }
+                }
+
+                object Serializer : KSerializer<Environment> {
+                    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("Environment", PrimitiveKind.STRING)
+                    override fun deserialize(decoder: Decoder): Environment = Environment.fromWireValue(decoder.decodeString())
+                    override fun serialize(encoder: Encoder, value: Environment) {
+                        encoder.encodeString(value.wireValue)
+                    }
+                }
+            }
+        }
+        @SerialName("fcm")
+        @Serializable
+        data class Fcm(override val token: String) : PushDevice {
+            override val provider: String get() = "fcm"
+        }
+
+        /** A variant this client was generated before. It holds the discriminator, and cannot be sent back. */
+        data class Unknown(val wireValue: String) : PushDevice {
+            override val provider: String get() = wireValue
+            override val token: String? get() = null
+        }
+
+        object Serializer : KSerializer<PushDevice> {
+            override val descriptor: SerialDescriptor = buildClassSerialDescriptor("PushDevice")
+
+            override fun deserialize(decoder: Decoder): PushDevice {
+                val input = decoder as JsonDecoder
+                val element = input.decodeJsonElement().jsonObject
+                val body = JsonObject(element - "provider")
+                return when (val kind = element["provider"]?.jsonPrimitive?.contentOrNull) {
+                    "apns" -> input.json.decodeFromJsonElement(Apns.serializer(), body)
+                    "fcm" -> input.json.decodeFromJsonElement(Fcm.serializer(), body)
+                    else -> Unknown(kind ?: "")
+                }
+            }
+
+            override fun serialize(encoder: Encoder, value: PushDevice) {
+                val output = encoder as JsonEncoder
+                val (kind, body) = when (value) {
+                    is Apns -> "apns" to output.json.encodeToJsonElement(Apns.serializer(), value)
+                    is Fcm -> "fcm" to output.json.encodeToJsonElement(Fcm.serializer(), value)
+                    is Unknown -> throw SerializationException("This client does not know the variant ${value.wireValue}, so it cannot send it.")
+                }
+                output.encodeJsonElement(JsonObject(mapOf("provider" to JsonPrimitive(kind)) + body.jsonObject))
+            }
+        }
+    }
+
     @Serializable
     @JvmInline
     value class UserId(val value: String) {
@@ -2612,6 +2692,39 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
         }
     }
 
+    object DevicesRegisterDevice {
+
+        data class Body(val payload: OpenEnumAPI.PushDevice)
+
+        sealed interface Args {
+            val body: Body
+        }
+
+        object Scope {
+            fun body(payload: OpenEnumAPI.PushDevice): AfterBody = AfterBody(body = Body(payload = payload))
+        }
+
+        class AfterBody internal constructor(override val body: Body) : Args
+
+        sealed class Failure(message: String? = null) : Exception(message) {
+            data class Unauthorized(val body: OpenEnumAPI.GuardDenial) : Failure()
+            data class Forbidden(val body: OpenEnumAPI.GuardDenial) : Failure()
+            data class BadRequest(val body: OpenEnumAPIClient.ValidationError) : Failure()
+            class Unexpected(val statusCode: Int, val data: ByteArray) : Failure("Unexpected status $statusCode")
+            class Decoding(override val cause: Throwable, val statusCode: Int, val data: ByteArray) : Failure(cause.message)
+        }
+    }
+
+    object DevicesSendTestNotification {
+
+        sealed class Failure(message: String? = null) : Exception(message) {
+            data class Unauthorized(val body: OpenEnumAPI.GuardDenial) : Failure()
+            data class Forbidden(val body: OpenEnumAPI.GuardDenial) : Failure()
+            class Unexpected(val statusCode: Int, val data: ByteArray) : Failure("Unexpected status $statusCode")
+            class Decoding(override val cause: Throwable, val statusCode: Int, val data: ByteArray) : Failure(cause.message)
+        }
+    }
+
     val users = OpenEnumAPIUsersClient(client, baseUrl, json, requestContextHeaders, requestInterceptor, responseInterceptor, retry, reconnect)
 
     val health = OpenEnumAPIHealthClient(client, baseUrl, json, requestContextHeaders, requestInterceptor, responseInterceptor, retry, reconnect)
@@ -2629,6 +2742,8 @@ class OpenEnumAPIClient(private val baseUrl: String, requestContext: RequestCont
     val newsletter = OpenEnumAPINewsletterClient(client, baseUrl, json, requestContextHeaders, requestInterceptor, responseInterceptor, retry, reconnect)
 
     val photos = OpenEnumAPIPhotosClient(client, baseUrl, json, requestContextHeaders, requestInterceptor, responseInterceptor, retry, reconnect)
+
+    val devices = OpenEnumAPIDevicesClient(client, baseUrl, json, requestContextHeaders, requestInterceptor, responseInterceptor, retry, reconnect)
 }
 
 class OpenEnumAPIUsersClient(private val client: OkHttpClient, private val baseUrl: String, private val json: Json, private val requestContextHeaders: Map<String, String>, private val requestInterceptor: (suspend (Request.Builder) -> Unit)?, private val responseInterceptor: (suspend (Request, Response) -> Unit)?, private val retry: OpenEnumAPIClient.RetryPolicy?, private val reconnect: OpenEnumAPIClient.ReconnectPolicy?) {
@@ -4611,6 +4726,85 @@ class OpenEnumAPIPhotosClient(private val client: OkHttpClient, private val base
                     throw OpenEnumAPIClient.PhotosSetCoverPhoto.Failure.BadRequest(body = payload)
                 }
                 else -> throw OpenEnumAPIClient.PhotosSetCoverPhoto.Failure.Unexpected(statusCode = statusCode, data = data)
+            }
+        }
+    }
+}
+
+class OpenEnumAPIDevicesClient(private val client: OkHttpClient, private val baseUrl: String, private val json: Json, private val requestContextHeaders: Map<String, String>, private val requestInterceptor: (suspend (Request.Builder) -> Unit)?, private val responseInterceptor: (suspend (Request, Response) -> Unit)?, private val retry: OpenEnumAPIClient.RetryPolicy?, private val reconnect: OpenEnumAPIClient.ReconnectPolicy?) {
+
+    /** Register this device for push notifications */
+    @Throws(OpenEnumAPIClient.DevicesRegisterDevice.Failure::class)
+    suspend fun registerDevice(build: OpenEnumAPIClient.DevicesRegisterDevice.Scope.() -> OpenEnumAPIClient.DevicesRegisterDevice.Args) {
+        val args = OpenEnumAPIClient.DevicesRegisterDevice.Scope.build()
+        val body = args.body
+        val path = "/me/devices"
+        val urlBuilder = Kizuna.resolveUrl(baseUrl, path)
+        val requestBody: RequestBody
+        requestBody = json.encodeToString(body.payload).toRequestBody("application/json".toMediaType())
+        var requestBuilder = Request.Builder()
+            .url(urlBuilder.build())
+            .method("POST", requestBody)
+        for ((name, value) in requestContextHeaders) requestBuilder = requestBuilder.header(name, value)
+        requestInterceptor?.invoke(requestBuilder)
+        val httpResponse = Kizuna.send(client, requestBuilder.build(), retry)
+        httpResponse.use {
+            responseInterceptor?.invoke(requestBuilder.build(), httpResponse)
+            val data = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { httpResponse.body?.bytes() ?: ByteArray(0) }
+            when (val statusCode = httpResponse.code) {
+                204 -> {}
+                401 -> {
+                    val payload = try {
+                        json.decodeFromString<OpenEnumAPI.GuardDenial>(data.decodeToString())
+                    } catch (error: Exception) { throw OpenEnumAPIClient.DevicesRegisterDevice.Failure.Decoding(error, statusCode, data) }
+                    throw OpenEnumAPIClient.DevicesRegisterDevice.Failure.Unauthorized(body = payload)
+                }
+                403 -> {
+                    val payload = try {
+                        json.decodeFromString<OpenEnumAPI.GuardDenial>(data.decodeToString())
+                    } catch (error: Exception) { throw OpenEnumAPIClient.DevicesRegisterDevice.Failure.Decoding(error, statusCode, data) }
+                    throw OpenEnumAPIClient.DevicesRegisterDevice.Failure.Forbidden(body = payload)
+                }
+                400 -> {
+                    val payload = try {
+                        json.decodeFromString<OpenEnumAPIClient.ValidationError>(data.decodeToString())
+                    } catch (error: Exception) { throw OpenEnumAPIClient.DevicesRegisterDevice.Failure.Decoding(error, statusCode, data) }
+                    throw OpenEnumAPIClient.DevicesRegisterDevice.Failure.BadRequest(body = payload)
+                }
+                else -> throw OpenEnumAPIClient.DevicesRegisterDevice.Failure.Unexpected(statusCode = statusCode, data = data)
+            }
+        }
+    }
+
+    /** Send a test notification to every device you registered */
+    @Throws(OpenEnumAPIClient.DevicesSendTestNotification.Failure::class)
+    suspend fun sendTestNotification() {
+        val path = "/me/devices/test-notification"
+        val urlBuilder = Kizuna.resolveUrl(baseUrl, path)
+        var requestBuilder = Request.Builder()
+            .url(urlBuilder.build())
+            .method("POST", ByteArray(0).toRequestBody(null))
+        for ((name, value) in requestContextHeaders) requestBuilder = requestBuilder.header(name, value)
+        requestInterceptor?.invoke(requestBuilder)
+        val httpResponse = Kizuna.send(client, requestBuilder.build(), retry)
+        httpResponse.use {
+            responseInterceptor?.invoke(requestBuilder.build(), httpResponse)
+            val data = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { httpResponse.body?.bytes() ?: ByteArray(0) }
+            when (val statusCode = httpResponse.code) {
+                204 -> {}
+                401 -> {
+                    val payload = try {
+                        json.decodeFromString<OpenEnumAPI.GuardDenial>(data.decodeToString())
+                    } catch (error: Exception) { throw OpenEnumAPIClient.DevicesSendTestNotification.Failure.Decoding(error, statusCode, data) }
+                    throw OpenEnumAPIClient.DevicesSendTestNotification.Failure.Unauthorized(body = payload)
+                }
+                403 -> {
+                    val payload = try {
+                        json.decodeFromString<OpenEnumAPI.GuardDenial>(data.decodeToString())
+                    } catch (error: Exception) { throw OpenEnumAPIClient.DevicesSendTestNotification.Failure.Decoding(error, statusCode, data) }
+                    throw OpenEnumAPIClient.DevicesSendTestNotification.Failure.Forbidden(body = payload)
+                }
+                else -> throw OpenEnumAPIClient.DevicesSendTestNotification.Failure.Unexpected(statusCode = statusCode, data = data)
             }
         }
     }

@@ -717,6 +717,128 @@ public enum OpenEnumAPI {
         }
     }
 
+    /// A phone or tablet that gets push notifications.
+    public enum PushDevice: Codable, Sendable, Equatable {
+        public struct Apns: Codable, Sendable, Equatable {
+
+            public enum Environment: RawRepresentable, Codable, Sendable, Hashable {
+                case sandbox
+                case production
+                case unknown(String)
+
+                public init(rawValue: String) {
+                    switch rawValue {
+                    case "sandbox": self = .sandbox
+                    case "production": self = .production
+                    default: self = .unknown(rawValue)
+                    }
+                }
+
+                public var rawValue: String {
+                    switch self {
+                    case .sandbox: return "sandbox"
+                    case .production: return "production"
+                    case let .unknown(value): return value
+                    }
+                }
+
+                public init(from decoder: Decoder) throws {
+                    let container = try decoder.singleValueContainer()
+                    self.init(rawValue: try container.decode(String.self))
+                }
+
+                public func encode(to encoder: Encoder) throws {
+                    var container = encoder.singleValueContainer()
+                    try container.encode(rawValue)
+                }
+            }
+            public let provider: String
+            public let token: String
+            public let environment: Environment
+            public let bundleId: String
+
+            public init(
+                provider: String,
+                token: String,
+                environment: Environment,
+                bundleId: String
+            ) {
+                self.provider = provider
+                self.token = token
+                self.environment = environment
+                self.bundleId = bundleId
+            }
+        }
+        public struct Fcm: Codable, Sendable, Equatable {
+            public let provider: String
+            public let token: String
+
+            public init(
+                provider: String,
+                token: String
+            ) {
+                self.provider = provider
+                self.token = token
+            }
+        }
+        case apns(Apns)
+        case fcm(Fcm)
+        /// A variant this client was generated before. It holds the discriminator, and cannot be sent back.
+        case unknown(String)
+        public static func apns(token: String, environment: Apns.Environment, bundleId: String) -> PushDevice {
+            .apns(Apns(provider: "apns", token: token, environment: environment, bundleId: bundleId))
+        }
+        public static func fcm(token: String) -> PushDevice {
+            .fcm(Fcm(provider: "fcm", token: token))
+        }
+
+        public var provider: String {
+            switch self {
+            case .apns(let payload): return payload.provider
+            case .fcm(let payload): return payload.provider
+            case .unknown(let value): return value
+            }
+        }
+
+        public var token: String? {
+            switch self {
+            case .apns(let payload): return payload.token
+            case .fcm(let payload): return payload.token
+            case .unknown: return nil
+            }
+        }
+
+        private enum DiscriminatorKey: String, CodingKey {
+            case discriminator = "provider"
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: DiscriminatorKey.self)
+            let kind = try container.decode(String.self, forKey: .discriminator)
+            let single = try decoder.singleValueContainer()
+            switch kind {
+            case "apns":
+                self = .apns(try single.decode(Apns.self))
+            case "fcm":
+                self = .fcm(try single.decode(Fcm.self))
+            default:
+                self = .unknown(kind)
+            }
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var single = encoder.singleValueContainer()
+            switch self {
+            case .apns(let payload):
+                try single.encode(payload)
+            case .fcm(let payload):
+                try single.encode(payload)
+            case .unknown(let kind):
+                throw EncodingError.invalidValue(self, EncodingError.Context(codingPath: encoder.codingPath, debugDescription: "This client does not know the variant \(kind), so it cannot send it."))
+            }
+        }
+    }
+
     public struct UserId: RawRepresentable, Codable, Hashable, Sendable {
         public let rawValue: String
 
@@ -933,6 +1055,10 @@ public final class OpenEnumAPIClient: Sendable {
 
     public var photos: OpenEnumAPIPhotosClient {
         OpenEnumAPIPhotosClient(client: self)
+    }
+
+    public var devices: OpenEnumAPIDevicesClient {
+        OpenEnumAPIDevicesClient(client: self)
     }
 
     public enum UsersListUsers {
@@ -4616,6 +4742,57 @@ public final class OpenEnumAPIClient: Sendable {
             }
         }
     }
+
+    public enum DevicesRegisterDevice {
+
+        public struct Body: Sendable {
+            public let payload: OpenEnumAPI.PushDevice
+
+            public init(payload: OpenEnumAPI.PushDevice) {
+                self.payload = payload
+            }
+
+            public static func body(_ value: OpenEnumAPI.PushDevice) -> Self {
+                .init(payload: value)
+            }
+        }
+
+        public enum Failure: Swift.Error, Sendable, KizunaDecodableFailure {
+            case requestFailed(Swift.Error)
+            case invalidRequest
+            case cancelled
+            case invalidResponse
+            case decoding(Swift.Error, statusCode: Int, data: Foundation.Data)
+            case unexpectedStatus(Int, Foundation.Data)
+            case unauthorized(OpenEnumAPI.GuardDenial)
+            case forbidden(OpenEnumAPI.GuardDenial)
+            case badRequest(OpenEnumAPIClient.ValidationError)
+
+            public var isCancelled: Bool {
+                if case .cancelled = self { return true }
+                return false
+            }
+        }
+    }
+
+    public enum DevicesSendTestNotification {
+
+        public enum Failure: Swift.Error, Sendable, KizunaDecodableFailure {
+            case requestFailed(Swift.Error)
+            case invalidRequest
+            case cancelled
+            case invalidResponse
+            case decoding(Swift.Error, statusCode: Int, data: Foundation.Data)
+            case unexpectedStatus(Int, Foundation.Data)
+            case unauthorized(OpenEnumAPI.GuardDenial)
+            case forbidden(OpenEnumAPI.GuardDenial)
+
+            public var isCancelled: Bool {
+                if case .cancelled = self { return true }
+                return false
+            }
+        }
+    }
 }
 
 public struct OpenEnumAPIUsersClient: Sendable {
@@ -5844,6 +6021,63 @@ public struct OpenEnumAPIPhotosClient: Sendable {
             throw OpenEnumAPIClient.PhotosSetCoverPhoto.Failure.badRequest(payload)
         default:
             throw OpenEnumAPIClient.PhotosSetCoverPhoto.Failure.unexpectedStatus(statusCode, data)
+        }
+    }
+}
+
+public struct OpenEnumAPIDevicesClient: Sendable {
+    private let client: OpenEnumAPIClient
+
+    init(client: OpenEnumAPIClient) {
+        self.client = client
+    }
+
+    /// Register this device for push notifications
+    public func registerDevice(_ body: OpenEnumAPIClient.DevicesRegisterDevice.Body) async throws(OpenEnumAPIClient.DevicesRegisterDevice.Failure) {
+        let path = "/me/devices"
+        let url = try Kizuna.makeURL(baseURL: client.baseURL, path: path, queryItems: [], failure: OpenEnumAPIClient.DevicesRegisterDevice.Failure.self)
+        var request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: client.timeout)
+        request.httpMethod = "POST"
+        for (name, value) in client.requestContextHeaders { request.setValue(value, forHTTPHeaderField: name) }
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        try Kizuna.encodeBody(&request, value: body.payload, using: client.encoder, failure: OpenEnumAPIClient.DevicesRegisterDevice.Failure.self)
+        let (data, statusCode, _) = try await Kizuna.send(&request, session: client.session, retry: client.retry, requestMiddleware: client.requestMiddleware, responseMiddleware: client.responseMiddleware, failure: OpenEnumAPIClient.DevicesRegisterDevice.Failure.self)
+        switch statusCode {
+        case 204:
+            return
+        case 401:
+            let payload = try Kizuna.decode(OpenEnumAPI.GuardDenial.self, from: data, using: client.decoder, statusCode: statusCode, failure: OpenEnumAPIClient.DevicesRegisterDevice.Failure.self)
+            throw OpenEnumAPIClient.DevicesRegisterDevice.Failure.unauthorized(payload)
+        case 403:
+            let payload = try Kizuna.decode(OpenEnumAPI.GuardDenial.self, from: data, using: client.decoder, statusCode: statusCode, failure: OpenEnumAPIClient.DevicesRegisterDevice.Failure.self)
+            throw OpenEnumAPIClient.DevicesRegisterDevice.Failure.forbidden(payload)
+        case 400:
+            let payload = try Kizuna.decode(OpenEnumAPIClient.ValidationError.self, from: data, using: client.decoder, statusCode: statusCode, failure: OpenEnumAPIClient.DevicesRegisterDevice.Failure.self)
+            throw OpenEnumAPIClient.DevicesRegisterDevice.Failure.badRequest(payload)
+        default:
+            throw OpenEnumAPIClient.DevicesRegisterDevice.Failure.unexpectedStatus(statusCode, data)
+        }
+    }
+
+    /// Send a test notification to every device you registered
+    public func sendTestNotification() async throws(OpenEnumAPIClient.DevicesSendTestNotification.Failure) {
+        let path = "/me/devices/test-notification"
+        let url = try Kizuna.makeURL(baseURL: client.baseURL, path: path, queryItems: [], failure: OpenEnumAPIClient.DevicesSendTestNotification.Failure.self)
+        var request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: client.timeout)
+        request.httpMethod = "POST"
+        for (name, value) in client.requestContextHeaders { request.setValue(value, forHTTPHeaderField: name) }
+        let (data, statusCode, _) = try await Kizuna.send(&request, session: client.session, retry: client.retry, requestMiddleware: client.requestMiddleware, responseMiddleware: client.responseMiddleware, failure: OpenEnumAPIClient.DevicesSendTestNotification.Failure.self)
+        switch statusCode {
+        case 204:
+            return
+        case 401:
+            let payload = try Kizuna.decode(OpenEnumAPI.GuardDenial.self, from: data, using: client.decoder, statusCode: statusCode, failure: OpenEnumAPIClient.DevicesSendTestNotification.Failure.self)
+            throw OpenEnumAPIClient.DevicesSendTestNotification.Failure.unauthorized(payload)
+        case 403:
+            let payload = try Kizuna.decode(OpenEnumAPI.GuardDenial.self, from: data, using: client.decoder, statusCode: statusCode, failure: OpenEnumAPIClient.DevicesSendTestNotification.Failure.self)
+            throw OpenEnumAPIClient.DevicesSendTestNotification.Failure.forbidden(payload)
+        default:
+            throw OpenEnumAPIClient.DevicesSendTestNotification.Failure.unexpectedStatus(statusCode, data)
         }
     }
 }
