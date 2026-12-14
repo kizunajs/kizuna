@@ -11,6 +11,7 @@ import { checkGroups, formatGroupProblems } from './group-check.js';
 import { diffAgainst, readSnapshot } from './diff-against.js';
 import { diffSnapshots, formatChange, hasBreakingChange } from './diff-apis.js';
 import { snapshotPathFor, snapshotTarget } from './snapshot.js';
+import { runInSandbox } from './run-in-sandbox.js';
 
 const usage = `Usage: kizuna <command> [options]
 
@@ -19,6 +20,8 @@ Commands:
   routes     Print every route the config serves. Exits 1 when a route is in
              no group while others are, or a group holds no routes.
   diff       Compare the config against the same config at a git ref.
+  sandbox    Run a command that cannot reach another machine.
+             kizuna sandbox -- next dev
 
 Options:
   --config <path>   Path to the config. Default: kizuna.config.ts
@@ -35,9 +38,12 @@ diff:
                     Exits 1 when a change breaks callers.
   --from <path>     Compare two snapshots directly, with no git and no
   --to <path>       config. Pass both.
+
+sandbox:
+  --allow <host>    Let connections to this host through. Repeat it for more.
 `;
 
-const COMMANDS = ['generate', 'routes', 'diff'];
+const COMMANDS = ['generate', 'routes', 'diff', 'sandbox'];
 
 /**
  * A path as the person reading the terminal knows it: relative to where they
@@ -170,12 +176,39 @@ const runDiff = async (values: { config?: string; json?: boolean; against?: stri
     if (hasBreakingChange(changes)) process.exit(1);
 };
 
+const runSandbox = async (argv: readonly string[]): Promise<void> => {
+    const separator = argv.indexOf('--');
+    const [command, ...args] = separator === -1 ? [] : argv.slice(separator + 1);
+    if (command === undefined) die('Put the command after `--`, like `kizuna sandbox -- next dev`.');
+
+    const { values } = parseArgs({
+        args: argv.slice(0, separator),
+        options: {
+            allow: {
+                type: 'string',
+                multiple: true,
+            },
+        },
+        strict: true,
+    });
+
+    process.exit(
+        await runInSandbox({
+            command,
+            args,
+            allow: values.allow ?? [],
+        })
+    );
+};
+
 const main = async (): Promise<void> => {
     const argv = process.argv.slice(2);
     const command = argv[0];
     if (command === undefined || !COMMANDS.includes(command)) {
         die(usage, command === undefined || command === '--help' || command === '-h' ? 0 : 1);
     }
+
+    if (command === 'sandbox') return runSandbox(argv.slice(1));
 
     const { values } = parseArgs({
         args: argv.slice(1),

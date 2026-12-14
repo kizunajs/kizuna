@@ -1,0 +1,32 @@
+---
+title: isSandbox
+description: Check whether your code runs in the sandbox, for a setting that is on or off.
+---
+
+Returns whether the process runs in [`kizuna sandbox`](/docs/testing):
+
+```ts
+import { isSandbox } from 'kizunajs';
+```
+
+## Returns
+
+```ts
+isSandbox(): boolean
+```
+
+`true` when the sandbox guards this process, whether `kizuna sandbox` or [`startSandbox`](/docs/reference/start-sandbox) started it. It checks for the guard itself, so a test setting left on a production server can't turn it on.
+
+## Example
+
+```ts title="src/analytics.ts"
+import { isSandbox } from 'kizunajs';
+
+export const analytics = createAnalytics({
+    enabled: !isSandbox(),
+});
+```
+
+A service the sandbox blocks needs no check of its own. Use `isSandbox` where the app should behave differently, like writing uploads to a folder or leaving a scheduler off.
+
+In the Next.js edge runtime it always answers `false`. Connections from there are still blocked in `next dev`.

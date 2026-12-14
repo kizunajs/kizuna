@@ -1,0 +1,116 @@
+---
+title: Testing
+description: Run your API in a sandbox, so a test or an agent can use every route without reaching a real service.
+---
+
+An API you start for a test still calls its real services, like email and search. Turning them off takes a check in your code for each one.
+
+`kizuna sandbox` runs your API where it can't reach another machine, so those checks can go. A service you add later is blocked too.
+
+## Run your API in the sandbox
+
+Install [`@kizunajs/cli`](/docs/cli) and put `kizuna sandbox --` in front of the command you start your API with:
+
+```sh title="Terminal"
+kizuna sandbox -- next dev
+```
+
+Everything on your own machine works as before, so a local database answers, and a browser or a phone can call your API. A connection to any other machine fails, and the terminal names it:
+
+```text
+[kizuna] Blocked api.resend.com:443. Pass --allow api.resend.com to let it through.
+```
+
+It takes any command. Run a seed script in it too, and a wrong `DATABASE_URL` can't reach the real database:
+
+```sh title="Terminal"
+kizuna sandbox -- pnpm db:seed
+```
+
+### Let a host through
+
+A database often runs on another host in a pipeline. Name it with `--allow`, and repeat the option for more:
+
+```sh title="Terminal"
+kizuna sandbox --allow postgres -- next start
+```
+
+`--allow postgres:5432` lets through that port alone.
+
+Some services have a test mode, like a payment provider with test cards. Allow its host and use your test key. If the same host also serves live calls, keep the live key out of the environment.
+
+## Change a setting in the sandbox
+
+Sometimes a blocked connection isn't enough, like when uploads should go to a folder instead of a bucket. Ask [`isSandbox`](/docs/reference/is-sandbox):
+
+```ts title="src/storage.ts"
+import { isSandbox } from 'kizunajs';
+
+export const storage = isSandbox() ? createFolderStorage() : createBucketStorage();
+```
+
+It checks for the guard itself, so a test setting left on a production server can't turn it on.
+
+## End-to-end tests
+
+Playwright starts your API itself, so the sandbox goes in its config:
+
+```ts title="playwright.config.ts"
+import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+    webServer: {
+        command: 'kizuna sandbox -- next dev -p 3201',
+        url: 'http://localhost:3201/api/health',
+    },
+});
+```
+
+For any other test runner, [`startSandbox`](/docs/reference/start-sandbox) starts the API and resolves once it answers. In Vitest it belongs in a global setup:
+
+```ts title="tests/setup.ts"
+import { startSandbox } from 'kizunajs/testing';
+
+export default async function setup() {
+    const sandbox = await startSandbox({
+        command: 'next dev -p 3201',
+        url: 'http://localhost:3201/api/health',
+        env: {
+            DATABASE_URL: 'postgres://localhost/tasks_test',
+        },
+    });
+
+    return sandbox.stop;
+}
+```
+
+## Agents
+
+An agent learns the most from your API by running it. Give it a script that is safe to run:
+
+```json title="package.json"
+{
+    "scripts": {
+        "dev": "next dev",
+        "dev:sandbox": "kizuna sandbox -- next dev"
+    }
+}
+```
+
+```md title="AGENTS.md"
+Start the API with `pnpm dev:sandbox`. It can't reach other machines, so call any route.
+```
+
+When something fails because a service is blocked, the output says which one.
+
+## What the sandbox covers
+
+It guards every Node process the command starts, with their worker threads. It blocks TCP connections, which HTTP, databases and email all use.
+
+These can still reach other machines:
+
+- Programs that don't run on Node, like a browser, Bun or `psql`.
+- A process your code starts with an `env` that leaves out `NODE_OPTIONS`.
+- UDP, which some metrics and logging clients use.
+
+The sandbox prevents accidents. It doesn't contain code written to get around it.
