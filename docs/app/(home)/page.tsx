@@ -7,6 +7,7 @@ import { ClosingCta } from '@/components/landing-page/closing-cta';
 import { Config } from '@/components/landing-page/config';
 import { FeatureCards } from '@/components/landing-page/feature-cards';
 import { Hero } from '@/components/landing-page/hero';
+import { Sandbox } from '@/components/landing-page/sandbox';
 import { Sdk } from '@/components/landing-page/sdk';
 import { Section } from '@/components/landing-page/section';
 import { Standards } from '@/components/landing-page/standards';
@@ -44,6 +45,8 @@ export default function HomePage() {
                 <Sdk />
 
                 <BreakingChanges />
+
+                <Sandbox />
 
                 <Standards />
 

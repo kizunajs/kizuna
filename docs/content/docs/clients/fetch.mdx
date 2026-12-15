@@ -256,6 +256,8 @@ Guards, validation and the handler run as they would over HTTP, and nothing leav
 - **The adapter's own options apply.** What `expressAdapter({ responseValidation: true })` was given counts. What `mount` alone was given does not.
 - **The request carries only what you pass.** There is no browser, so send the `authorization` header a guard reads.
 
+A test can call as any identity without a token. [`createTestFetch`](/docs/reference/create-test-fetch) gives the client a `fetch` that does.
+
 ## Retries
 
 A busy server answers `503 Service Unavailable` or `429 Too Many Requests` and says in `Retry-After` when to come back. Turn retries on and the client waits that long and sends the request again:

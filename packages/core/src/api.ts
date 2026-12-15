@@ -2,7 +2,15 @@ import { HANDLER } from './types.js';
 import { pluginExportsOf, servedJobsOf } from './plugin-server.js';
 import type { z } from 'zod';
 import type { ApiDefinition } from './api-definition.js';
-import { assembleApi, routerFromRoutes, warnUnsupportedJobOptions, JOBS_META, type ApiParts, type ApiWithRouter } from './adapter.js';
+import {
+    assembleApi,
+    routerFromRoutes,
+    warnUnsupportedJobOptions,
+    ADAPTER_META,
+    JOBS_META,
+    type ApiParts,
+    type ApiWithRouter,
+} from './adapter.js';
 import type { AnyAdapter, MountArgsOf, MountedOf } from './adapter.js';
 import type { Jobs, JobsConfig } from './jobs.js';
 import type { JobTransport } from './job-transport.js';
@@ -105,6 +113,7 @@ export const buildApi = (
     // At runtime the contract holds each plugin resolved, its options validated and `setup` run.
     const assembled = assembleApi(contract as unknown as Parameters<typeof assembleApi>[0], parts) as Record<string | symbol, unknown>;
     const api = Object.assign(assembled, contract, {
+        [ADAPTER_META]: adapter,
         [JOBS_META]: jobs
             ? {
                   jobs,
@@ -124,17 +133,23 @@ export const buildApi = (
         return (adapter.mount as (api: unknown, ...rest: unknown[]) => unknown)(api, ...args);
     };
 
-    api.fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
-        if (!adapter) {
-            throw new Error('This api has no adapter to answer requests with. Name one under `adapter` in `defineConfig`.');
-        }
-        if (!adapter.fetch) {
-            throw new Error(`The ${adapter.name} adapter cannot answer a request in process.`);
-        }
-        return adapter.fetch(api as unknown as ApiWithRouter, requestOf(input, init));
-    };
+    api.fetch = (input: string | URL | Request, init?: RequestInit): Promise<Response> => answerInProcess(api, input, init);
 
     return api;
+};
+
+/**
+ * Answers a request in this process with the adapter the api was built with.
+ */
+export const answerInProcess = async (api: object, input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const adapter = (api as Record<symbol, unknown>)[ADAPTER_META] as AnyAdapter | undefined;
+    if (!adapter) {
+        throw new Error('This api has no adapter to answer requests with. Name one under `adapter` in `defineConfig`.');
+    }
+    if (!adapter.fetch) {
+        throw new Error(`The ${adapter.name} adapter cannot answer a request in process.`);
+    }
+    return adapter.fetch(api as ApiWithRouter, requestOf(input, init));
 };
 
 /**

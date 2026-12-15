@@ -272,6 +272,18 @@ export const ADAPTER_FEATURES = {
     'inProcess.besideTransport': {
         summary: 'A request over the transport after `api.fetch` in the same process answers as it would alone.',
     },
+    'testFetch.as': {
+        summary: '`createTestFetch` answers a guard with what `as` gives it, and `requires` still refuses a role it leaves out.',
+    },
+    'testFetch.realGuard': {
+        summary: '`createTestFetch` runs the real guard of an identity `as` leaves out, on the headers the request sends.',
+    },
+    'testFetch.plugins': {
+        summary: '`createTestFetch` hands handlers a plugin export it replaces and keeps the others.',
+    },
+    'testFetch.jobs': {
+        summary: '`createTestFetch` hands handlers a job it replaces, and the api itself still runs the real one.',
+    },
 } as const satisfies Record<string, AdapterFeatureMeta>;
 
 export type AdapterFeature = keyof typeof ADAPTER_FEATURES;

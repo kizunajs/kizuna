@@ -1,4 +1,4 @@
-import { Clock, FileText, KeyRound, Plug, Radio, Section, Timer, TriangleAlert, Zap } from 'lucide-react';
+import { Clock, FileText, KeyRound, Plug, Radio, Section, ShieldCheck, Timer, TriangleAlert } from 'lucide-react';
 import KotlinLogo from '@/icons/Kotlin.svg';
 import McpLogo from '@/icons/Mcp.svg';
 import SwiftLogo from '@/icons/Swift.svg';
@@ -73,10 +73,10 @@ export const features: Feature[] = [
         description: 'Declare a cache policy on a response and every adapter sends Cache-Control and Vary.',
     },
     {
-        icons: [Zap],
-        title: 'RPC-like client',
-        href: '/docs/clients/fetch',
-        description: 'Call your API like a function, with every response typed by its status code.',
+        icons: [ShieldCheck],
+        title: 'Sandbox',
+        href: '/docs/testing',
+        description: 'Run your API where nothing leaves your machine, so tests and agents can call it.',
     },
     {
         icons: [TriangleAlert],

@@ -23,6 +23,7 @@
         "is-undeclared-response-error",
         "is-sandbox",
         "start-sandbox",
+        "create-test-fetch",
         "generate-openapi",
         "openapi-plugin",
         "generate-swift-client",

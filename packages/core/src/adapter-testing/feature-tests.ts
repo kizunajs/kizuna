@@ -35,7 +35,11 @@ import {
     streamedEventsText,
     streamedTicksText,
     streamedLinesText,
+    indexedUserIds,
+    testFetchInput,
 } from './fixtures.js';
+import { enterSandbox } from '../network-guard.js';
+import { createTestFetch } from '../test-fetch.js';
 import {
     collectStreamText,
     encodeMultipart,
@@ -1821,6 +1825,119 @@ export const testAdapterFeatures = <Api>(adapter: AdapterUnderTest<Api>): void =
             streamGate.release();
             const rest = await readStreamUntil(reader, (text) => text.includes('event: done'));
             expect(first + rest).toBe(streamedEventsText);
+        },
+
+        'testFetch.as': async () => {
+            enterSandbox([]);
+            const api = adapter.createApi(securedInput as never) as never;
+            const asUser = createTestFetch(api, {
+                as: {
+                    user: {
+                        userId: '7',
+                    },
+                },
+            });
+            const signedIn = await asUser('/who-am-i');
+            expect(signedIn.status).toBe(200);
+            expect(await signedIn.json()).toEqual({
+                userId: '7',
+            });
+
+            const asAdmin = createTestFetch(api, {
+                as: {
+                    member: {
+                        workspaceUserId: '2',
+                        role: 'admin',
+                    },
+                },
+            });
+            expect((await asAdmin('/owner-only')).status).toBe(403);
+            const asOwner = createTestFetch(api, {
+                as: {
+                    member: {
+                        workspaceUserId: '1',
+                        role: 'owner',
+                    },
+                },
+            });
+            expect((await asOwner('/owner-only')).status).toBe(200);
+        },
+
+        'testFetch.realGuard': async () => {
+            enterSandbox([]);
+            const api = adapter.createApi(securedInput as never) as never;
+            const asMember = createTestFetch(api, {
+                as: {
+                    member: {
+                        workspaceUserId: '1',
+                        role: 'owner',
+                    },
+                },
+            });
+            expect((await asMember('/who-am-i')).status).toBe(401);
+            const withToken = await asMember('/who-am-i', {
+                headers: {
+                    authorization: sessionAuthorization,
+                },
+            });
+            expect(withToken.status).toBe(200);
+            expect(await withToken.json()).toEqual({
+                userId: '1',
+            });
+        },
+
+        'testFetch.plugins': async () => {
+            enterSandbox([]);
+            const api = adapter.createApi(testFetchInput as never) as never;
+            const replaced = createTestFetch(api, {
+                plugins: {
+                    greeting: {
+                        hello: () => 'hi',
+                    },
+                },
+            } as never);
+            expect(await (await replaced('/greeting')).json()).toEqual({
+                hello: 'hi',
+                goodbye: 'goodbye',
+            });
+            expect(await (await (api as InProcessApi).fetch('/greeting')).json()).toEqual({
+                hello: 'hello',
+                goodbye: 'goodbye',
+            });
+        },
+
+        'testFetch.jobs': async () => {
+            enterSandbox([]);
+            indexedUserIds.length = 0;
+            const api = adapter.createApi(testFetchInput as never) as never;
+            const run = vi.fn();
+            const replaced = createTestFetch(api, {
+                jobs: {
+                    indexUser: {
+                        run,
+                    },
+                },
+            } as never);
+            expect(
+                (
+                    await replaced('/users/3/index', {
+                        method: 'POST',
+                    })
+                ).status
+            ).toBe(202);
+            expect(run).toHaveBeenCalledWith({
+                userId: '3',
+            });
+            expect(indexedUserIds).toEqual([]);
+
+            expect(
+                (
+                    await (api as InProcessApi).fetch('/users/4/index', {
+                        method: 'POST',
+                    })
+                ).status
+            ).toBe(202);
+            expect(indexedUserIds).toEqual(['4']);
         },
     };
 
