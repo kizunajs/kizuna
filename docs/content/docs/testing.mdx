@@ -51,6 +51,84 @@ export const storage = isSandbox() ? createFolderStorage() : createBucketStorage
 
 It checks for the guard itself, so a test setting left on a production server can't turn it on.
 
+## Test your routes
+
+A test calls your routes with the client `kizuna generate` writes. [`createTestFetch`](/docs/reference/create-test-fetch) gives that client a `fetch` that answers in the test's own process, with no server and no port.
+
+Run your tests in the sandbox:
+
+```json title="package.json"
+{
+    "scripts": {
+        "test": "kizuna sandbox -- vitest"
+    }
+}
+```
+
+`createTestFetch` throws outside the sandbox, so a route under test can never send a real email or charge a real card.
+
+### Call as someone
+
+`as` says who calls. Each identity in it skips its guard and answers what you give it, the way its guard would:
+
+```ts title="tests/tasks.test.ts"
+import { expect, test } from 'vitest';
+import { createTestFetch } from 'kizunajs/testing';
+import kizuna from '../kizuna.config';
+import { createClient } from '../src/lib/api-client.generated';
+
+const client = createClient({
+    baseUrl: 'http://localhost',
+    fetch: createTestFetch(kizuna.api, {
+        as: {
+            user: {
+                userId: '1',
+            },
+        },
+    }),
+});
+
+test('a user lists their tasks', async () => {
+    const result = await client.tasks.listTasks();
+
+    expect(result.status).toBe(200);
+});
+```
+
+Roles and `requires` still run, so a role the route refuses gets a `403`. An identity you leave out runs its real guard, so a route that needs a caller answers `401` to a test without `as`.
+
+### Replace a plugin
+
+`plugins` replaces part of what your handlers receive. Anything you leave out stays the plugin's own:
+
+```ts title="tests/users.test.ts"
+const send = vi.fn();
+
+const client = createClient({
+    baseUrl: 'http://localhost',
+    fetch: createTestFetch(kizuna.api, {
+        plugins: {
+            email: {
+                send,
+            },
+        },
+    }),
+});
+
+test('a new user gets a welcome email', async () => {
+    await client.users.createUser({
+        body: {
+            name: 'Ada',
+            email: 'ada@example.com',
+        },
+    });
+
+    expect(send).toHaveBeenCalledOnce();
+});
+```
+
+`jobs` works the same way, for a job you want to see queued without running it.
+
 ## End-to-end tests
 
 Playwright starts your API itself, so the sandbox goes in its config:

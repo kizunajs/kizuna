@@ -1844,3 +1844,99 @@ export const streamedEventsText =
     'event: delta\ndata: {"text":"a"}\n\n: keep-alive\n\nevent: done\ndata: {"count":1}\nid: evt-1\nretry: 5000\n\n';
 export const streamedTicksText = 'data: {"tick":1}\n\ndata: {"tick":2}\n\n';
 export const streamedLinesText = 'one\ntwo\n';
+
+const greetingPlugin = definePlugin({
+    slug: 'greeting',
+    setup: () => ({
+        exports: {
+            hello: () => 'hello',
+            goodbye: () => 'goodbye',
+        },
+    }),
+});
+
+/**
+ * Each user the real `indexUser` job indexed, so a test sees whether it ran.
+ */
+export const indexedUserIds: string[] = [];
+
+const testFetchJobs = k.jobs({
+    indexUser: k
+        .job({
+            input: z.object({
+                userId: z.string(),
+            }),
+        })
+        .handler(({ input }) => {
+            indexedUserIds.push(input.userId);
+        }),
+});
+
+interface TestFetchHandlerArgs {
+    params: {
+        id: string;
+    };
+    plugins: {
+        greeting: {
+            hello: () => string;
+            goodbye: () => string;
+        };
+    };
+    jobs: {
+        indexUser: {
+            run: (input: { userId: string }) => Promise<unknown>;
+        };
+    };
+}
+
+const testFetchRoutes = k.routes({
+    greet: k
+        .route({
+            method: 'GET',
+            path: '/greeting',
+            responses: {
+                200: z.object({
+                    hello: z.string(),
+                    goodbye: z.string(),
+                }),
+            },
+        })
+        .handler((({ plugins }: TestFetchHandlerArgs) => ({
+            status: 200,
+            body: {
+                hello: plugins.greeting.hello(),
+                goodbye: plugins.greeting.goodbye(),
+            },
+        })) as never),
+    indexUser: k
+        .route({
+            method: 'POST',
+            path: '/users/:id/index',
+            responses: {
+                202: z.void(),
+            },
+        })
+        .handler((async ({ params, jobs }: TestFetchHandlerArgs) => {
+            await jobs.indexUser.run({
+                userId: params.id,
+            });
+            return {
+                status: 202,
+            };
+        }) as never),
+});
+
+/**
+ * A plugin with two exports and a route that runs a job, for the test fetch to
+ * replace one part of each.
+ */
+export const testFetchInput = {
+    ...config,
+    routes: [testFetchRoutes],
+    plugins: [greetingPlugin()],
+    jobRunner: {
+        mode: 'long-running',
+        transport: false,
+    },
+    jobs: testFetchJobs,
+};

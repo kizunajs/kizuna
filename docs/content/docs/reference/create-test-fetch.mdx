@@ -1,0 +1,57 @@
+---
+title: createTestFetch
+description: Call your routes from a test as any identity, with no server.
+---
+
+Returns a `fetch` that answers your routes in the test's own process, for the [generated client](/docs/clients/fetch) to call them with. It runs only in [the sandbox](/docs/testing):
+
+```ts
+import { createTestFetch } from 'kizunajs/testing';
+```
+
+## Parameters
+
+```ts
+createTestFetch(api: Api, options?: TestFetchOptions): typeof fetch
+```
+
+| Parameter         | Type     | Required | Description                                                                                       |
+| ----------------- | -------- | -------- | ------------------------------------------------------------------------------------------------- |
+| `api`             | `Api`    | Yes      | The api `defineConfig` returns, `kizuna.api`                                                      |
+| `options.as`      | `object` | No       | What each identity's guard answers, by identity. An identity left out runs its real guard         |
+| `options.plugins` | `object` | No       | Parts of what handlers and jobs receive under `plugins`. Anything left out stays the plugin's own |
+| `options.jobs`    | `object` | No       | Parts of what handlers receive under `jobs`. Anything left out runs the real job                  |
+
+## Returns
+
+A function with the signature of the global `fetch`. Each request runs through your adapter the way [`api.fetch`](/docs/clients/fetch#in-process) does, with request context, guards, validation and the handler.
+
+An identity named in `as` skips its guard. Its roles and the route's `requires` still run, so a role the route refuses gets a `403`.
+
+`createTestFetch` throws outside the sandbox. Run your tests with `kizuna sandbox -- vitest`.
+
+## Example
+
+```ts title="tests/tasks.test.ts"
+import { expect, test } from 'vitest';
+import { createTestFetch } from 'kizunajs/testing';
+import kizuna from '../kizuna.config';
+import { createClient } from '../src/lib/api-client.generated';
+
+const client = createClient({
+    baseUrl: 'http://localhost',
+    fetch: createTestFetch(kizuna.api, {
+        as: {
+            user: {
+                userId: '1',
+            },
+        },
+    }),
+});
+
+test('a user lists their tasks', async () => {
+    const result = await client.tasks.listTasks();
+
+    expect(result.status).toBe(200);
+});
+```

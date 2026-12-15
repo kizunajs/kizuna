@@ -1,5 +1,6 @@
 import { BlockList, isIP, Socket } from 'node:net';
 import { hostname, networkInterfaces } from 'node:os';
+import { isSandbox, SANDBOX } from './sandbox.js';
 
 interface Address {
     host: string;
@@ -74,4 +75,16 @@ export const blockOtherMachines = (allowed: readonly string[]): void => {
         process.nextTick(() => this.destroy(new Error(message)));
         return this;
     } as typeof connect;
+};
+
+/**
+ * Puts this process in the sandbox: it blocks other machines, except the hosts
+ * in `allowed`, and `isSandbox` answers true.
+ */
+export const enterSandbox = (allowed: readonly string[]): void => {
+    if (isSandbox()) return;
+    blockOtherMachines(allowed);
+    Object.defineProperty(globalThis, SANDBOX, {
+        value: true,
+    });
 };

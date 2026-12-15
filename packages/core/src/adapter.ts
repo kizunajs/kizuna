@@ -132,6 +132,10 @@ export const REQUEST_CONTEXT_META: unique symbol = Symbol.for('kizuna.request-co
 const CONTRACT_META: unique symbol = Symbol.for('kizuna.contract');
 export const JOBS_META: unique symbol = Symbol.for('kizuna.jobs') as symbol as typeof JOBS_META;
 /**
+ * The adapter an api was built with, which answers its requests in process.
+ */
+export const ADAPTER_META: unique symbol = Symbol.for('kizuna.adapter') as symbol as typeof ADAPTER_META;
+/**
  * The config's `bodyLimit`, which every route without its own takes.
  */
 export const BODY_LIMIT_META: unique symbol = Symbol.for('kizuna.body-limit') as symbol as typeof BODY_LIMIT_META;
@@ -524,6 +528,11 @@ export interface JobsMeta extends JobRunnerOptions {
     jobs: Jobs;
     handlers: Record<string, unknown>;
     config?: JobsConfig;
+    /**
+     * The runner handlers receive in place of one built from the jobs, as a test
+     * sets it.
+     */
+    runner?: JobRunner<Jobs>;
 }
 
 /**
@@ -650,7 +659,7 @@ export const runHandler = <HandlerContext>(meta: JobsMeta): RouteHandler<RouteDe
 };
 
 export const jobRunnerFrom = (meta: JobsMeta | undefined): JobRunner<Jobs> | undefined =>
-    meta ? createJobRunner(meta.jobs, meta.handlers as never, meta) : undefined;
+    meta ? (meta.runner ?? createJobRunner(meta.jobs, meta.handlers as never, meta)) : undefined;
 
 /**
  * The dotted keys of the jobs a handler was actually bound to. A job without one
