@@ -1,6 +1,6 @@
 import { basename, dirname, join } from 'node:path';
 import { stringify } from 'yaml';
-import type { ApiDefinition, GeneratedFile, RouteDefinition } from 'kizunajs';
+import type { ApiDefinition, GeneratedFile, ResponseDefinition, RouteDefinition } from 'kizunajs';
 import {
     walkApi,
     flattenJobs,
@@ -10,7 +10,12 @@ import {
     readMetaId,
     readModelSchema,
     readObjectShape,
+    isBinarySchema,
+    isVoidSchema,
+    isStreamResponse,
     resolveResponseBody,
+    resolveResponseContentType,
+    streamContentType,
     toToolName,
     unwrapOptionalWrappers,
 } from 'kizunajs/generator';
@@ -39,6 +44,10 @@ export interface RouteSnapshot {
      */
     hidden?: true;
     sunset?: string;
+    /**
+     * The media type a caller sends the body as, on a route that takes a body.
+     */
+    contentType?: string;
     body?: SchemaNode;
     query?: SchemaNode;
     headers?: SchemaNode;
@@ -46,6 +55,10 @@ export interface RouteSnapshot {
      * Keyed by status, `null` when the status answers with no body.
      */
     responses: Record<string, SchemaNode | null>;
+    /**
+     * The media type of each response that has a body, keyed by status.
+     */
+    responseContentTypes?: Record<string, string>;
 }
 
 export interface ApiSnapshot {
@@ -163,15 +176,28 @@ const sunsetOf = (route: RouteDefinition): string | undefined => {
     return typeof declared === 'string' ? declared : declared.date;
 };
 
+const responseContentTypeOf = (status: number, response: ResponseDefinition): string | undefined => {
+    if (isStreamResponse(response)) return streamContentType(response);
+    const body = resolveResponseBody(response);
+    if (body === undefined || isVoidSchema(body)) return undefined;
+    const declared = resolveResponseContentType(response);
+    if (declared !== undefined) return declared;
+    if (status >= 400) return 'application/problem+json';
+    return isBinarySchema(body) ? 'application/octet-stream' : 'application/json';
+};
+
 const routeSnapshots = (api: ApiDefinition): Record<string, RouteSnapshot> => {
     const routes: Record<string, RouteSnapshot> = {};
     return walkApi(api, {
         processRoute({ routeKey, route, deprecated, hidden }) {
             const sunset = sunsetOf(route);
             const responses: Record<string, SchemaNode | null> = {};
+            const responseContentTypes: Record<string, string> = {};
             for (const [status, response] of Object.entries(route.responses)) {
                 const body = resolveResponseBody(response);
                 responses[status] = body === undefined ? null : toSchemaNode(body);
+                const contentType = responseContentTypeOf(Number(status), response);
+                if (contentType !== undefined) responseContentTypes[status] = contentType;
             }
 
             routes[routeKey] = {
@@ -187,10 +213,16 @@ const routeSnapshots = (api: ApiDefinition): Record<string, RouteSnapshot> => {
                       }
                     : {}),
                 ...(sunset === undefined ? {} : { sunset }),
+                ...(route.body && !isVoidSchema(route.body)
+                    ? {
+                          contentType: route.contentType ?? 'application/json',
+                      }
+                    : {}),
                 ...(route.body ? { body: toSchemaNode(route.body) } : {}),
                 ...(route.query ? { query: toSchemaNode(route.query) } : {}),
                 ...(route.headers ? { headers: toSchemaNode(route.headers) } : {}),
                 responses,
+                ...(Object.keys(responseContentTypes).length > 0 ? { responseContentTypes } : {}),
             };
         },
         finalize: () => routes,

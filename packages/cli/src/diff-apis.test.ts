@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { Kizuna, type AuthoredRoutes } from 'kizunajs';
 import { defineConfig } from 'kizunajs';
-import { diffApis, formatChange, hasBreakingChange, type Change } from './diff-apis.js';
+import { diffApis, diffSnapshots, formatChange, hasBreakingChange, type Change } from './diff-apis.js';
+import { toSnapshot } from './snapshot.js';
 
 const k = new Kizuna();
 
@@ -121,6 +122,124 @@ describe('the shape of a route', () => {
         expect(summaries(changes)).toContain('GET /users/:id is now deprecated');
         expect(summaries(changes)).toContain('GET /users/:id sunsets on 2027-01-01');
         expect(hasBreakingChange(changes)).toBe(false);
+    });
+});
+
+describe('content types', () => {
+    const avatarRoutesOf = (contentType?: 'multipart/form-data') =>
+        contractOf({
+            uploadAvatar: {
+                method: 'POST',
+                path: '/avatar',
+                ...(contentType === undefined
+                    ? {}
+                    : {
+                          contentType,
+                      }),
+                body: z.object({
+                    userId: z.string(),
+                }),
+                responses: ok,
+            },
+        });
+
+    it('reports a changed content type as breaking', () => {
+        const changes = diffApis(avatarRoutesOf(), avatarRoutesOf('multipart/form-data'));
+
+        expect(changes).toEqual([
+            {
+                level: 'breaking',
+                key: 'users.uploadAvatar',
+                summary: 'POST /avatar takes multipart/form-data instead of application/json',
+                detail: 'a caller still sending application/json gets a 415',
+            },
+        ]);
+    });
+
+    it('records no content type on a route without a body', () => {
+        expect(toSnapshot(base).routes['users.getUser']).not.toHaveProperty('contentType');
+    });
+
+    it('says nothing when the older snapshot records no content type', () => {
+        const before = toSnapshot(avatarRoutesOf());
+        delete before.routes['users.uploadAvatar']!.contentType;
+
+        expect(diffSnapshots(before, toSnapshot(avatarRoutesOf('multipart/form-data')))).toEqual([]);
+    });
+
+    const exportRoutesOf = (contentType: string) =>
+        contractOf({
+            exportUsers: {
+                method: 'GET',
+                path: '/users/export',
+                responses: {
+                    200: {
+                        body: z.string(),
+                        contentType,
+                    },
+                },
+            },
+        });
+
+    it.each([
+        ['application/json', 'text/csv'],
+        ['text/csv', 'text/plain'],
+        ['application/json', 'application/problem+json'],
+        ['application/problem+json', 'application/json'],
+        ['text/csv; charset=utf-8', 'text/csv'],
+        ['text/csv; charset=utf-8', 'text/csv; charset=iso-8859-1'],
+        ['text/csv; charset=utf-8', 'text/csv; header=present'],
+    ])('reports a response that went from %s to %s as breaking', (was, now) => {
+        expect(diffApis(exportRoutesOf(was), exportRoutesOf(now))).toEqual([
+            {
+                level: 'breaking',
+                key: 'users.exportUsers',
+                summary: `GET /users/export 200 is ${now} instead of ${was}`,
+                detail: `a client that expects ${was} no longer gets it`,
+            },
+        ]);
+    });
+
+    it.each([
+        ['text/csv', 'text/csv; charset=utf-8'],
+        ['application/json', 'application/json; charset=utf-8'],
+        ['text/csv; header=present', 'text/csv; charset=utf-8; header=present'],
+        ['text/csv;charset=utf-8', 'Text/CSV; charset="UTF-8"'],
+    ])('reports a response that went from %s to %s as changed', (was, now) => {
+        expect(diffApis(exportRoutesOf(was), exportRoutesOf(now))).toEqual([
+            {
+                level: 'changed',
+                key: 'users.exportUsers',
+                summary: `GET /users/export 200 is ${now} instead of ${was}`,
+            },
+        ]);
+    });
+
+    it.each<[string, number, z.ZodType, string]>([
+        ['a response', 200, z.string(), 'application/json'],
+        ['a binary response', 200, z.instanceof(Uint8Array), 'application/octet-stream'],
+        ['an error response', 404, z.object({ detail: z.string() }), 'application/problem+json'],
+    ])('records what %s is sent as when it declares no content type', (_, status, body, contentType) => {
+        const routesOf = (response: z.ZodType | { body: z.ZodType; contentType: string }) =>
+            contractOf({
+                exportUsers: {
+                    method: 'GET',
+                    path: '/users/export',
+                    responses: {
+                        [status]: response,
+                    },
+                },
+            });
+        const undeclared = routesOf(body);
+        const declared = routesOf({
+            body,
+            contentType,
+        });
+
+        expect(toSnapshot(undeclared).routes['users.exportUsers']!.responseContentTypes).toEqual({
+            [status]: contentType,
+        });
+        expect(diffApis(undeclared, declared)).toEqual([]);
     });
 });
 

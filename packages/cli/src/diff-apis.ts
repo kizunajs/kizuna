@@ -46,6 +46,22 @@ export interface DiffOptions {
     dottedKeys?: boolean;
 }
 
+/**
+ * A content type's media type, then its parameters. Case and quotes don't
+ * count (RFC 9110 section 8.3.1).
+ */
+const contentTypePartsOf = (contentType: string): string[] =>
+    contentType.split(';').map((part) => part.trim().toLowerCase().replaceAll('"', ''));
+
+/**
+ * Whether the only difference is an added parameter, like `charset=utf-8`.
+ */
+const onlyAddsParameters = (was: string, now: string): boolean => {
+    const [wasMediaType, ...wasParameters] = contentTypePartsOf(was);
+    const [nowMediaType, ...nowParameters] = contentTypePartsOf(now);
+    return wasMediaType === nowMediaType && wasParameters.every((parameter) => nowParameters.includes(parameter));
+};
+
 export const diffSnapshots = (before: ApiSnapshot, after: ApiSnapshot, options: DiffOptions = {}): Change[] => {
     const changes: Change[] = [];
 
@@ -124,6 +140,15 @@ export const diffSnapshots = (before: ApiSnapshot, after: ApiSnapshot, options: 
             });
         }
 
+        if (gone.contentType !== undefined && arrived.contentType !== undefined && gone.contentType !== arrived.contentType) {
+            changes.push({
+                level: 'breaking',
+                key,
+                summary: `${httpLabel(arrived, key)} takes ${arrived.contentType} instead of ${gone.contentType}`,
+                detail: `a caller still sending ${gone.contentType} gets a 415`,
+            });
+        }
+
         const droppedStatuses = gone.statuses.filter((status) => !arrived.statuses.includes(status));
         if (droppedStatuses.length > 0) {
             changes.push({
@@ -179,6 +204,22 @@ export const diffSnapshots = (before: ApiSnapshot, after: ApiSnapshot, options: 
                           }),
                 });
             }
+        }
+
+        for (const [status, was] of Object.entries(gone.responseContentTypes ?? {})) {
+            const now = arrived.responseContentTypes?.[status];
+            if (now === undefined || now === was) continue;
+            const addsParameters = onlyAddsParameters(was, now);
+            changes.push({
+                level: addsParameters ? 'changed' : 'breaking',
+                key,
+                summary: `${httpLabel(arrived, key)} ${status} is ${now} instead of ${was}`,
+                ...(addsParameters
+                    ? {}
+                    : {
+                          detail: `a client that expects ${was} no longer gets it`,
+                      }),
+            });
         }
 
         if (gone.hidden !== true && arrived.hidden === true) {
