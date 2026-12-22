@@ -2627,6 +2627,14 @@ describe('Swift generator: shapes the mapper used to give up on', () => {
         expect(output(z.array(Money.optional()))).toContain('[TestAPI.Money]');
     });
 
+    it('keeps a null inside a dictionary, so one null value decodes', () => {
+        expect(output(z.record(z.string(), Money.nullable()))).toContain('[String: TestAPI.Money?]');
+    });
+
+    it('drops an optional inside a dictionary, where absence cannot happen', () => {
+        expect(output(z.record(z.string(), Money.optional()))).toContain('[String: TestAPI.Money]');
+    });
+
     it('resolves both sides of a dictionary, so the key stays a Swift String', () => {
         const swift = output(z.record(z.string(), Money));
 

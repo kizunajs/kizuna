@@ -191,9 +191,9 @@ export namespace API {
             url: string;
         }>;
         /**
-         * Free-form string map, exercises a record through the generators.
+         * Free-form string map whose values may be null, exercises a record through the generators.
          */
-        metadata?: Record<string, string>;
+        metadata?: Record<string, string | null>;
         /**
          * Entries may be null, exercises a nullable array element, which `optional` cannot express.
          */

@@ -552,8 +552,9 @@ const mapUnbrandedType = (schema: z.core.$ZodType, registry: TypeRegistry, hint:
             const valueType = def.valueType;
             if (valueType) {
                 const valueResult = mapType(valueType, registry, `${hint}Value`);
+                const valueTypeName = valueResult.expression.replace(/\?$/, '');
                 return {
-                    expression: `Map<String, ${valueResult.expression.replace(/\?$/, '')}>`,
+                    expression: `Map<String, ${unwrapOptionalWrappers(valueType).nullable ? `${valueTypeName}?` : valueTypeName}>`,
                     optional: false,
                 };
             }
