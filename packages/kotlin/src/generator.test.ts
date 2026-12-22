@@ -2679,6 +2679,14 @@ describe('Kotlin generator: shapes the mapper used to give up on', () => {
         expect(output(z.array(Money.optional()))).toContain('List<TestAPI.Money>');
     });
 
+    it('keeps a null inside a record, so one null value decodes', () => {
+        expect(output(z.record(z.string(), Money.nullable()))).toContain('Map<String, TestAPI.Money?>');
+    });
+
+    it('drops an optional inside a record, where absence cannot happen', () => {
+        expect(output(z.record(z.string(), Money.optional()))).toContain('Map<String, TestAPI.Money>');
+    });
+
     it('answers a binary body with ByteArray rather than a JSON container', () => {
         const kotlin = output(z.instanceof(Uint8Array));
 

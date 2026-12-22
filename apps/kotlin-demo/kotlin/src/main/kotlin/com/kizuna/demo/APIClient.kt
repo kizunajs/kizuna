@@ -131,7 +131,7 @@ object API {
         val last_name: String? = null,
         val avatar: Avatar? = null,
         val avatars: List<AvatarsItem>? = null,
-        val metadata: Map<String, String>? = null,
+        val metadata: Map<String, String?>? = null,
         val tags: List<String?>? = null
     ) {
 

@@ -104,8 +104,8 @@ public enum API {
         /// Sibling anonymous objects (`avatar` / `avatars`) exercise inline-object naming where one field name is a prefix of another.
         public let avatar: Avatar?
         public let avatars: [AvatarsItem]?
-        /// Free-form string map, exercises a record through the generators.
-        public let metadata: [String: String]?
+        /// Free-form string map whose values may be null, exercises a record through the generators.
+        public let metadata: [String: String?]?
         /// Entries may be null, exercises a nullable array element, which `optional` cannot express.
         public let tags: [String?]?
 
@@ -129,7 +129,7 @@ public enum API {
             last_name: String? = nil,
             avatar: Avatar? = nil,
             avatars: [AvatarsItem]? = nil,
-            metadata: [String: String]? = nil,
+            metadata: [String: String?]? = nil,
             tags: [String?]? = nil
         ) {
             self.id = id
