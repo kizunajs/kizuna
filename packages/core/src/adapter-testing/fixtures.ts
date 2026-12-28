@@ -199,6 +199,11 @@ export const userInput = {
 
 export const userContract = defineConfig(userInput).api;
 
+export const methodOverrideInput = {
+    ...userInput,
+    methodOverride: true,
+};
+
 /**
  * A route whose handler returns a body the api does not allow, for `responses.validation`.
  */
@@ -862,6 +867,7 @@ export const bodyLimitRoutes = k.routes({
 export const bodyLimitInput = {
     ...config,
     bodyLimit: TASK_BODY_LIMIT,
+    methodOverride: true,
     routes: [bodyLimitRoutes],
 };
 

@@ -20,6 +20,7 @@ import {
     JOBS_META,
     BODY_LIMIT_META,
     NESTING_LIMIT_META,
+    METHOD_OVERRIDE_META,
     type JobsMeta,
     pluginRoutesOf,
     pluginExportsOf,
@@ -52,6 +53,7 @@ export type FastifyApi<R extends Routes = Routes> = ApiWithRouter<R> & {
     readonly [JOBS_META]?: unknown;
     readonly [BODY_LIMIT_META]?: unknown;
     readonly [NESTING_LIMIT_META]?: unknown;
+    readonly [METHOD_OVERRIDE_META]?: unknown;
     /**
      * Register every route on a Fastify instance. Calls
      * `app.register` internally, so encapsulation behaves as Fastify expects.
@@ -441,20 +443,22 @@ export const fastifyKizuna = fastifyPlugin(
             }
         };
 
-        if (!app.hasConstraintStrategy(METHOD_OVERRIDE_CONSTRAINT)) app.addConstraintStrategy(methodOverrideStrategy);
         if (!app.hasContentTypeParser('application/x-www-form-urlencoded')) {
             app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_request, body, done) => {
                 done(null, entriesToObject(new URLSearchParams(body as string)));
             });
         }
         // A POST standing in for a GET is its own route, which Fastify picks only when the override header asks for GET.
-        for (const [lane, resolvedRouter] of [
-            [api.routes, api[ROUTER_META]],
-            [pluginRoutesOf(api), pluginRouterOf(api)],
-        ] as const) {
-            for (const { routeKey, route } of adapter.eachRoute(lane, resolvedRouter as CoreRouter<Routes, FastifyHandlerContext>)) {
-                if (route.method === 'GET') {
-                    mountRoute(routeKey, route, lane, resolvedRouter as CoreRouter<Routes, FastifyHandlerContext>, 'POST', true);
+        if (api[METHOD_OVERRIDE_META] === true) {
+            if (!app.hasConstraintStrategy(METHOD_OVERRIDE_CONSTRAINT)) app.addConstraintStrategy(methodOverrideStrategy);
+            for (const [lane, resolvedRouter] of [
+                [api.routes, api[ROUTER_META]],
+                [pluginRoutesOf(api), pluginRouterOf(api)],
+            ] as const) {
+                for (const { routeKey, route } of adapter.eachRoute(lane, resolvedRouter as CoreRouter<Routes, FastifyHandlerContext>)) {
+                    if (route.method === 'GET') {
+                        mountRoute(routeKey, route, lane, resolvedRouter as CoreRouter<Routes, FastifyHandlerContext>, 'POST', true);
+                    }
                 }
             }
         }

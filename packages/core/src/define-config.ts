@@ -19,7 +19,7 @@ import { streamToolsOf } from './tool-events.js';
 import type { Routes, RouteDefinition, RouteAuth, SecurityRequirement, RequiredPermissions } from './types.js';
 import type { SecurityScheme } from './security-scheme.js';
 import type { RequestContextSchema } from './request-context.js';
-import { BODY_LIMIT_META, NESTING_LIMIT_META, type AnyAdapter } from './adapter.js';
+import { BODY_LIMIT_META, METHOD_OVERRIDE_META, NESTING_LIMIT_META, type AnyAdapter } from './adapter.js';
 import { permissionNames } from './permissions.js';
 import { GUARD } from './identity-builder.js';
 import { RESOLVER } from './request-context-builder.js';
@@ -242,6 +242,14 @@ export type KizunaConfigInput<
      * nestingLimit: 32,
      */
     nestingLimit?: number;
+    /**
+     * Answers a POST with `X-HTTP-Method-Override: GET` and a form body as the GET route on that path, with the body
+     * read as its query. Turn it on for clients that send a query too long for a URL this way.
+     *
+     * @example
+     * methodOverride: true,
+     */
+    methodOverride?: boolean;
     /**
      * What this API installs beside its own routes. Each plugin carries its own
      * name, which is what handlers reach it under.
@@ -561,6 +569,7 @@ export const defineConfig = <
     ) as unknown as ConfiguredApi<R, J, P, Groups, Codes, Identities, RequestContext, GuardSchema, AdapterValue>;
     (api as unknown as Record<symbol, unknown>)[BODY_LIMIT_META] = options.bodyLimit;
     (api as unknown as Record<symbol, unknown>)[NESTING_LIMIT_META] = options.nestingLimit;
+    (api as unknown as Record<symbol, unknown>)[METHOD_OVERRIDE_META] = options.methodOverride === true;
     apiReference.bind(api);
     for (const plugin of Object.values(plugins)) plugin.validate?.();
 

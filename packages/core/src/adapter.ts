@@ -143,6 +143,10 @@ export const BODY_LIMIT_META: unique symbol = Symbol.for('kizuna.body-limit') as
  * The config's `nestingLimit`, which every route without its own takes.
  */
 export const NESTING_LIMIT_META: unique symbol = Symbol.for('kizuna.nesting-limit') as symbol as typeof NESTING_LIMIT_META;
+/**
+ * The config's `methodOverride`, which answers a POST with `X-HTTP-Method-Override: GET` as the GET on that path.
+ */
+export const METHOD_OVERRIDE_META: unique symbol = Symbol.for('kizuna.method-override') as symbol as typeof METHOD_OVERRIDE_META;
 
 export type ApiBrand = { readonly [API_META]: true };
 export type ApiWithRouter<R extends Routes = Routes> = ApiBrand & {
