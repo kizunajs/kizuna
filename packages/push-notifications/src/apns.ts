@@ -29,6 +29,12 @@ const TOKEN_KEPT_AT_LEAST_MILLISECONDS = 20 * 60 * 1000;
 
 const DEFAULT_TIMEOUT_MILLISECONDS = 10_000;
 
+/**
+ * A connection can die without closing while the process sleeps, so one Apple
+ * hasn't answered on for a minute is replaced before a send uses it.
+ */
+const IDLE_BEFORE_NEW_CONNECTION_MILLISECONDS = 60 * 1000;
+
 const PROVIDER_TOKEN_REASONS = new Set(['ExpiredProviderToken', 'InvalidProviderToken']);
 
 interface AppleAnswer {
@@ -92,6 +98,7 @@ export const createApnsSender = (options: Pick<ApnsOptions, 'teamId' | 'keyId' |
     const now = settings.now ?? Date.now;
     const timeoutMilliseconds = settings.timeoutMilliseconds ?? DEFAULT_TIMEOUT_MILLISECONDS;
     const sessions = new Map<Environment, http2.ClientHttp2Session>();
+    const lastAnswers = new WeakMap<http2.ClientHttp2Session, number>();
     let providerToken:
         | {
               value: string;
@@ -137,7 +144,12 @@ export const createApnsSender = (options: Pick<ApnsOptions, 'teamId' | 'keyId' |
 
     const openSession = (environment: Environment): http2.ClientHttp2Session => {
         const open = sessions.get(environment);
-        if (open !== undefined && !open.closed && !open.destroyed) return open;
+        if (open !== undefined && !open.closed && !open.destroyed) {
+            const lastAnswer = lastAnswers.get(open);
+            const isQuiet = lastAnswer !== undefined && now() - lastAnswer >= IDLE_BEFORE_NEW_CONNECTION_MILLISECONDS;
+            if (!isQuiet) return open;
+            dropSession(environment, open);
+        }
 
         const session = http2.connect(origins[environment]);
         const forgetSession = () => {
@@ -199,6 +211,7 @@ export const createApnsSender = (options: Pick<ApnsOptions, 'teamId' | 'keyId' |
             request.setEncoding('utf8');
             request.on('response', (responseHeaders) => {
                 headers = responseHeaders;
+                lastAnswers.set(session, now());
             });
             request.on('data', (chunk: string) => {
                 body += chunk;
