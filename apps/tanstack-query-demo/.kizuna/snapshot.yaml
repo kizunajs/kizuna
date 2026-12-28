@@ -136,6 +136,8 @@ routes:
             optional: false
             schema:
               kind: number
+    responseContentTypes:
+      "200": application/json
   users.exportUsers:
     method: GET
     path: /users/export
@@ -145,6 +147,8 @@ routes:
     responses:
       "200":
         kind: string
+    responseContentTypes:
+      "200": text/csv
   users.userBadge:
     method: GET
     path: /users/:id/badge
@@ -174,6 +178,8 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "200": application/octet-stream
   users.lastSessionEvent:
     method: GET
     path: /users/:id/last-session-event
@@ -243,6 +249,8 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "200": application/json
   users.searchUsers:
     method: GET
     path: /users/search
@@ -340,6 +348,8 @@ routes:
             schema:
               kind: number
               nullable: true
+    responseContentTypes:
+      "200": application/json
   users.getUser:
     method: GET
     path: /users/:id
@@ -437,6 +447,8 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "200": application/json
   users.userActivity:
     method: GET
     path: /users/:id/activity/:year
@@ -479,6 +491,8 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "200": application/json
   users.userProfile:
     method: GET
     path: /users/:id/profile
@@ -569,6 +583,8 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "200": application/json
   users.createUser:
     method: POST
     path: /users
@@ -576,6 +592,7 @@ routes:
       - 201
       - 400
     deprecated: false
+    contentType: application/json
     body:
       kind: object
       fields:
@@ -678,12 +695,15 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "201": application/json
   users.updatePreferences:
     method: PUT
     path: /users/:id/preferences
     statuses:
       - 200
     deprecated: false
+    contentType: application/json
     body:
       kind: object
       fields:
@@ -751,6 +771,8 @@ routes:
                     schema:
                       kind: string
                       nullable: true
+    responseContentTypes:
+      "200": application/json
   users.deleteUser:
     method: DELETE
     path: /users/:id
@@ -786,6 +808,8 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "200": application/json
   users.archiveUser:
     method: POST
     path: /users/:id/archive
@@ -818,12 +842,16 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "200": application/json
+      "201": application/json
   users.uploadAvatar:
     method: POST
     path: /avatar
     statuses:
       - 200
     deprecated: false
+    contentType: multipart/form-data
     body:
       kind: object
       fields:
@@ -847,6 +875,8 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "200": application/json
   users.pingUser:
     method: POST
     path: /users/:id/ping
@@ -886,6 +916,8 @@ routes:
                 - video.mp4
       "204":
         kind: void
+    responseContentTypes:
+      "200": application/json
   users.checkUser:
     method: HEAD
     path: /users/:id/check
@@ -920,6 +952,8 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "200": application/json
   users.describeUsers:
     method: OPTIONS
     path: /users/describe
@@ -934,6 +968,8 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "200": application/json
   health.check:
     method: GET
     path: /health
@@ -948,6 +984,8 @@ routes:
             optional: false
             schema:
               kind: boolean
+    responseContentTypes:
+      "200": application/json
   health.version:
     method: GET
     path: /health/version
@@ -962,6 +1000,8 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "200": application/json
   health.ready:
     method: GET
     path: /health/ready
@@ -996,6 +1036,8 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "200": application/json
   health.history:
     method: GET
     path: /health/history
@@ -1016,12 +1058,15 @@ routes:
               optional: false
               schema:
                 kind: string
+    responseContentTypes:
+      "200": application/json
   notifications.sendNotification:
     method: POST
     path: /notifications
     statuses:
       - 202
     deprecated: false
+    contentType: application/json
     body:
       kind: union
       options:
@@ -1065,6 +1110,8 @@ routes:
             optional: false
             schema:
               kind: boolean
+    responseContentTypes:
+      "202": application/json
   notifications.watchNotifications:
     method: GET
     path: /notifications/stream
@@ -1073,6 +1120,8 @@ routes:
     deprecated: false
     responses:
       "200": null
+    responseContentTypes:
+      "200": text/event-stream
   notifications.listEvents:
     method: GET
     path: /events
@@ -1187,6 +1236,8 @@ routes:
                   schema:
                     kind: string
                     nullable: true
+    responseContentTypes:
+      "200": application/json
   notifications.validateConfig:
     method: POST
     path: /schemas/validate
@@ -1195,6 +1246,7 @@ routes:
       - 400
       - 401
     deprecated: false
+    contentType: application/json
     body:
       kind: object
       fields:
@@ -1235,12 +1287,15 @@ routes:
               kind: string
       "401":
         kind: void
+    responseContentTypes:
+      "200": application/json
   notifications.webhook:
     method: POST
     path: /webhook
     statuses:
       - 200
     deprecated: false
+    contentType: application/json
     body:
       kind: any
     responses:
@@ -1251,6 +1306,8 @@ routes:
             optional: false
             schema:
               kind: boolean
+    responseContentTypes:
+      "200": application/json
   workspace.getMe:
     method: GET
     path: /workspace/me
@@ -1342,6 +1399,8 @@ routes:
                 - forbidden
                 - not_found
                 - unauthenticated
+    responseContentTypes:
+      "200": application/json
   workspace.getWorkspace:
     method: GET
     path: /workspace
@@ -1418,6 +1477,8 @@ routes:
                 - forbidden
                 - not_found
                 - unauthenticated
+    responseContentTypes:
+      "200": application/json
   workspace.deleteWorkspace:
     method: DELETE
     path: /workspace
@@ -1490,6 +1551,8 @@ routes:
                 - forbidden
                 - not_found
                 - unauthenticated
+    responseContentTypes:
+      "200": application/json
   workspace.transfer:
     method: POST
     path: /workspace/transfer
@@ -1498,6 +1561,7 @@ routes:
       - 401
       - 403
     deprecated: false
+    contentType: application/json
     body:
       kind: object
       fields:
@@ -1569,6 +1633,8 @@ routes:
                 - forbidden
                 - not_found
                 - unauthenticated
+    responseContentTypes:
+      "200": application/json
   workspace.members.listMembers:
     method: GET
     path: /workspace/members
@@ -1704,6 +1770,8 @@ routes:
                 - forbidden
                 - not_found
                 - unauthenticated
+    responseContentTypes:
+      "200": application/json
   workspace.members.inviteMember:
     method: POST
     path: /workspace/members
@@ -1713,6 +1781,7 @@ routes:
       - 403
       - 409
     deprecated: false
+    contentType: application/json
     body:
       kind: object
       fields:
@@ -1859,6 +1928,8 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "201": application/json
   workspace.members.cancelInvite:
     method: DELETE
     path: /workspace/invites/:inviteId
@@ -1951,6 +2022,8 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "200": application/json
   workspace.invites.getInvite:
     method: GET
     path: /invites/:token
@@ -2047,6 +2120,8 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "200": application/json
   workspace.invites.acceptInvite:
     method: POST
     path: /invites/:token/accept
@@ -2056,6 +2131,7 @@ routes:
       - 403
       - 404
     deprecated: false
+    contentType: application/json
     body:
       kind: object
       fields:
@@ -2146,6 +2222,8 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "201": application/json
   assistant.reply:
     method: POST
     path: /assistant/reply
@@ -2153,6 +2231,7 @@ routes:
       - 200
       - 400
     deprecated: false
+    contentType: application/json
     body:
       kind: object
       fields:
@@ -2181,6 +2260,8 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "200": text/event-stream
   assistant.chat:
     method: POST
     path: /assistant/chat
@@ -2190,6 +2271,7 @@ routes:
       - 401
       - 403
     deprecated: false
+    contentType: application/json
     body:
       kind: object
       fields:
@@ -2300,6 +2382,8 @@ routes:
                 - forbidden
                 - not_found
                 - unauthenticated
+    responseContentTypes:
+      "200": text/event-stream
   assistant.tools.getForecast:
     method: GET
     path: /forecast/:city
@@ -2335,6 +2419,8 @@ routes:
             optional: false
             schema:
               kind: string
+    responseContentTypes:
+      "200": application/json
   assistant.tools.plotSignups:
     method: GET
     path: /signups
@@ -2367,12 +2453,15 @@ routes:
                     optional: false
                     schema:
                       kind: number
+    responseContentTypes:
+      "200": application/json
   assistant.tools.countWords:
     method: POST
     path: /text/word-count
     statuses:
       - 200
     deprecated: false
+    contentType: application/json
     body:
       kind: object
       fields:
@@ -2388,6 +2477,8 @@ routes:
             optional: false
             schema:
               kind: number
+    responseContentTypes:
+      "200": application/json
   assistant.notes.list:
     method: GET
     path: /notes
@@ -2471,6 +2562,8 @@ routes:
                 - forbidden
                 - not_found
                 - unauthenticated
+    responseContentTypes:
+      "200": application/json
   assistant.notes.add:
     method: POST
     path: /notes
@@ -2479,6 +2572,7 @@ routes:
       - 401
       - 403
     deprecated: false
+    contentType: application/json
     body:
       kind: object
       fields:
@@ -2554,6 +2648,8 @@ routes:
                 - forbidden
                 - not_found
                 - unauthenticated
+    responseContentTypes:
+      "201": application/json
 jobs:
   - users.indexUser
   - users.sendDigests
