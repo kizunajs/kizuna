@@ -47,6 +47,7 @@ const payloadOf = (notification: PushNotification): string =>
                 body: notification.body,
             },
             sound: 'default',
+            'thread-id': notification.threadId,
         },
     });
 
