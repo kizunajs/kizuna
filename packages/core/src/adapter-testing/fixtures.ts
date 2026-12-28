@@ -759,6 +759,25 @@ export const TASK_BODY_LIMIT = 64;
 export const taskBodyOfSize = (bytes: number): string => `{"title":"${'a'.repeat(bytes - 12)}"}`;
 
 export const bodyLimitRoutes = k.routes({
+    listTasks: k
+        .route({
+            method: 'GET',
+            path: '/tasks',
+            query: z.object({
+                title: z.string().optional(),
+            }),
+            responses: {
+                200: z.object({
+                    length: z.number(),
+                }),
+            },
+        })
+        .handler(({ query }) => ({
+            status: 200,
+            body: {
+                length: query.title?.length ?? 0,
+            },
+        })),
     createTask: k
         .route({
             method: 'POST',

@@ -58,6 +58,10 @@ export const ADAPTER_FEATURES = {
         summary:
             'A POST with `X-HTTP-Method-Override: GET` and a form body is answered as the GET on that path, the body read as its query. A POST without the header still reaches the POST route.',
     },
+    'query.methodOverrideLimit': {
+        summary:
+            "A method-override POST whose form body is over the GET route's body limit is refused with 413, with a `Content-Length` and sent in chunks.",
+    },
     'query.jsonObject': {
         summary: 'An object query param arrives parsed from its JSON text, and text that is not JSON answers 400.',
     },

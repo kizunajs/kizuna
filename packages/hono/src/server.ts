@@ -200,10 +200,13 @@ export function mountHono<E extends Env = Env>(api: HonoApi, app: Hono<E>, optio
                               route,
                               params: params.params,
                           },
-                query: override ? entriesToObject(new URLSearchParams(await c.req.raw.text())) : entriesToObject(url.searchParams),
+                query: entriesToObject(url.searchParams),
                 headers: headersToObject(c.req.raw.headers),
                 readBody: (r: RouteDefinition) => (override ? undefined : parseFetchBody(c.req.raw, r, bodyLimitOf(r, configBodyLimit))),
                 readRawBody: (r: RouteDefinition) => (override ? '' : readBodyText(c.req.raw, bodyLimitOf(r, configBodyLimit))),
+                readQuery: override
+                    ? async () => entriesToObject(new URLSearchParams(await readBodyText(c.req.raw, bodyLimitOf(route, configBodyLimit))))
+                    : undefined,
                 configBodyLimit,
                 configNestingLimit,
             };

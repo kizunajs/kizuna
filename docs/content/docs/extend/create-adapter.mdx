@@ -128,10 +128,17 @@ interface AdapterRequest<NativeRequest> {
     query: unknown;
     headers: unknown;
     readBody: (route: RouteDefinition) => Promise<unknown> | unknown;
+    readQuery?: (route: RouteDefinition) => Promise<unknown> | unknown; // a POST standing in for a GET: its form body as the query
 }
 ```
 
 Use `kind: 'core-match'` for catch-all routing (one handler handles all paths). Use `kind: 'pre-resolved'` for per-route registration (Express-style, where the framework has already matched the route).
+
+Set `readQuery` only on a POST that stands in for a GET with [`X-HTTP-Method-Override`](/docs/routes#a-query-too-long-for-a-url). Read the form body with `readBodyText` and the route's limit, so Kizuna answers a larger one with `413`:
+
+```ts
+readQuery: async (route) => entriesToObject(new URLSearchParams(await readBodyText(request, bodyLimitOf(route, configBodyLimit)))),
+```
 
 ## `AdapterResult`
 

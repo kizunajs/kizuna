@@ -335,7 +335,7 @@ export const fastifyKizuna = fastifyPlugin(
                                           ? request.kizunaParams.params
                                           : ((request.params ?? {}) as Record<string, string>),
                               },
-                    query: ((override ? request.body : request.query) ?? {}) as Record<string, string>,
+                    query: (request.query ?? {}) as Record<string, string>,
                     headers: request.headers,
                     readBody: () => {
                         if (override) return undefined;
@@ -352,6 +352,12 @@ export const fastifyKizuna = fastifyPlugin(
                         if (request.kizunaBodyError !== undefined) throw request.kizunaBodyError;
                         return request.kizunaRawBody ?? '';
                     },
+                    readQuery: override
+                        ? () => {
+                              if (request.kizunaBodyError !== undefined) throw request.kizunaBodyError;
+                              return request.body ?? {};
+                          }
+                        : undefined,
                 };
 
                 await adapter.handle({

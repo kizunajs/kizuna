@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction, RequestHandler, Router as ExpressRouter } from 'express';
-import express, { Router as createExpressRouter, json, raw, urlencoded } from 'express';
+import express, { Router as createExpressRouter, json, raw, text, urlencoded } from 'express';
 import { inject } from 'light-my-request';
 import { Readable, pipeline } from 'node:stream';
 import { IncomingMessage, ServerResponse } from 'node:http';
@@ -83,10 +83,6 @@ declare global {
              */
             kizunaParsedBody?: true;
             /**
-             * The query a method-override POST carries in its form body.
-             */
-            kizunaOverrideQuery?: Record<string, unknown>;
-            /**
              * Why kizuna's parser refused this request's body, which the route answers.
              */
             kizunaBodyError?: unknown;
@@ -155,31 +151,30 @@ const bodyParserFor = (route: RouteDefinition, jsonOptions: JsonOptions | undefi
 };
 
 /**
+ * Reads a method-override POST's form body as text, up to the GET route's body limit. A body
+ * another middleware already parsed is left as it is.
+ */
+const overrideBodyParserFor = (limit: number): RequestHandler => {
+    const parse = text({
+        type: 'application/x-www-form-urlencoded',
+        limit,
+        inflate: false,
+    });
+    return (req, res, next) => {
+        parse(req, res, (error?: unknown) => {
+            if (error !== undefined) {
+                req.kizunaBodyError = (error as { type?: string }).type === 'entity.too.large' ? new ContentTooLargeError(limit) : error;
+            }
+            next();
+        });
+    };
+};
+
+/**
  * The body text for a `rawBody` route: what the parser kept, an empty body when
  * kizuna parsed and there was none, or `undefined` when the app's own parser
  * consumed it without keeping it.
  */
-/**
- * Reads a method-override POST's form body as the query it stands in for. A body
- * another middleware already parsed is used as it is.
- */
-const readOverrideQuery = (req: Request, _res: Response, next: NextFunction): void => {
-    if (req.body !== undefined && req.body !== null && typeof req.body === 'object') {
-        req.kizunaOverrideQuery = req.body as Record<string, unknown>;
-        next();
-        return;
-    }
-    let text = '';
-    req.setEncoding('utf8');
-    req.on('data', (chunk: string) => {
-        text += chunk;
-    });
-    req.on('end', () => {
-        req.kizunaOverrideQuery = entriesToObject(new URLSearchParams(text));
-        next();
-    });
-    req.on('error', next);
-};
 
 const rawBodyOf = (req: Request): string | undefined => {
     if (req.rawBody !== undefined) return req.rawBody.toString('utf8');
@@ -338,7 +333,9 @@ export function mountExpress(api: ExpressApi, app: AppLike, options?: ExpressOpt
         override = false
     ): void => {
         const method = override ? 'post' : (route.method.toLowerCase() as 'get' | 'head' | 'post' | 'put' | 'patch' | 'delete' | 'options');
-        const parseBody = override ? readOverrideQuery : bodyParserFor(route, options?.json, bodyLimitOf(route, configBodyLimit));
+        const parseBody = override
+            ? overrideBodyParserFor(bodyLimitOf(route, configBodyLimit))
+            : bodyParserFor(route, options?.json, bodyLimitOf(route, configBodyLimit));
         const shared = sharedSegmentRoute(route.path);
         expressRouter[method](
             route.path,
@@ -375,7 +372,7 @@ export function mountExpress(api: ExpressApi, app: AppLike, options?: ExpressOpt
                                           ? req.kizunaParams.params
                                           : (req.params as Record<string, string>),
                               },
-                    query: override ? (req.kizunaOverrideQuery ?? {}) : req.query,
+                    query: req.query,
                     headers: req.headers,
                     readBody: () => {
                         if (override) return undefined;
@@ -392,6 +389,12 @@ export function mountExpress(api: ExpressApi, app: AppLike, options?: ExpressOpt
                         if (req.kizunaBodyError !== undefined) throw req.kizunaBodyError;
                         return rawBodyOf(req);
                     },
+                    readQuery: override
+                        ? () => {
+                              if (req.kizunaBodyError !== undefined) throw req.kizunaBodyError;
+                              return typeof req.body === 'string' ? entriesToObject(new URLSearchParams(req.body)) : (req.body ?? {});
+                          }
+                        : undefined,
                 };
                 await adapter.handle({
                     routes,
