@@ -768,6 +768,11 @@ export interface AdapterRequest<NativeRequest> {
      * when it was already consumed.
      */
     readRawBody?: (route: RouteDefinition) => Promise<string | undefined> | string | undefined;
+    /**
+     * Reads the query a method-override POST carries in its form body, for the GET route it stands in for.
+     * Throws {@link ContentTooLargeError} past the route's body limit.
+     */
+    readQuery?: (route: RouteDefinition) => Promise<unknown> | unknown;
 }
 
 /**
@@ -1349,6 +1354,30 @@ const routedPipeline = async <NativeRequest, HandlerContext, ResponseContext>(
 
     const refusal = checkBodyHeaders(route, raw.headers as Record<string, string | undefined>, bodyLimitOf(route, request.configBodyLimit));
     if (refusal !== undefined) return refusal;
+
+    if (request.readQuery !== undefined) {
+        const limit = bodyLimitOf(route, request.configBodyLimit);
+        if (Number((raw.headers as Record<string, string | undefined>)['content-length']) > limit) {
+            return {
+                kind: 'content-too-large',
+                limit,
+            };
+        }
+        try {
+            raw.query = await request.readQuery(route);
+        } catch (error) {
+            if (error instanceof ContentTooLargeError) {
+                return {
+                    kind: 'content-too-large',
+                    limit: error.limit,
+                };
+            }
+            return {
+                kind: 'invalid-body',
+                detail: 'Bad Request',
+            };
+        }
+    }
 
     let rawBody: string | undefined;
     if (route.rawBody === true) {

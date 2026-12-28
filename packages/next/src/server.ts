@@ -1,6 +1,7 @@
 import {
     type AdapterRequest,
     type AdapterResult,
+    type RouteDefinition,
     type Routes,
     type Router as CoreRouter,
     type ErrorFormatter,
@@ -101,17 +102,14 @@ const jsonResponse = (status: number, body: unknown, headers: Record<string, str
     });
 
 /**
- * The GET a method-override POST stands in for: its form body appended to the
- * URL's query, so the GET route reads it as it reads any query.
+ * The GET a method-override POST stands in for, without its body. The body's query is read by `readQuery`.
  */
-const asGetRequest = async (request: NextRequest): Promise<NextRequest> => {
-    const url = new URL(request.url);
-    for (const [key, value] of new URLSearchParams(await request.text())) url.searchParams.append(key, value);
+const asGetRequest = (request: NextRequest): NextRequest => {
     const headers = new Headers(request.headers);
     headers.delete('content-type');
     headers.delete('content-length');
     headers.delete(METHOD_OVERRIDE_HEADER);
-    return new NextRequest(url, {
+    return new NextRequest(request.url, {
         method: 'GET',
         headers,
         signal: request.signal,
@@ -129,7 +127,8 @@ export const handleNextRequest = async <T extends Routes>(
     pluginExports?: Record<string, unknown>,
     jobs?: MountedJobs,
     configBodyLimit?: number,
-    configNestingLimit?: number
+    configNestingLimit?: number,
+    readQuery?: AdapterRequest<NextRequest>['readQuery']
 ): Promise<NextResponse> => {
     const url = new URL(request.url);
 
@@ -194,6 +193,7 @@ export const handleNextRequest = async <T extends Routes>(
                 readRawBody: (route) => readBodyText(request, bodyLimitOf(route, configBodyLimit)),
                 configBodyLimit,
                 configNestingLimit,
+                readQuery,
             };
             return adapter.handle({
                 routes: jobs.routes,
@@ -247,6 +247,7 @@ export const handleNextRequest = async <T extends Routes>(
                 readRawBody: (route) => readBodyText(request, bodyLimitOf(route, configBodyLimit)),
                 configBodyLimit,
                 configNestingLimit,
+                readQuery,
             };
 
             return adapter.handle({
@@ -276,6 +277,7 @@ export const handleNextRequest = async <T extends Routes>(
         readRawBody: (route) => readBodyText(request, bodyLimitOf(route, configBodyLimit)),
         configBodyLimit,
         configNestingLimit,
+        readQuery,
     };
 
     return adapter.handle({
@@ -357,13 +359,16 @@ export function mountNext(api: NextApiWithRouter, options?: NextHandlerOptions):
     const hasPluginRoutes = Object.keys(pluginRoutes).length > 0;
 
     const handler = async (incoming: NextRequest) => {
-        const request = isMethodOverride(
+        const overridden = isMethodOverride(
             incoming.method,
             incoming.headers.get(METHOD_OVERRIDE_HEADER),
             incoming.headers.get('content-type')
-        )
-            ? await asGetRequest(incoming)
-            : incoming;
+        );
+        const request = overridden ? asGetRequest(incoming) : incoming;
+        const readQuery = overridden
+            ? async (route: RouteDefinition) =>
+                  entriesToObject(new URLSearchParams(await readBodyText(incoming, bodyLimitOf(route, configBodyLimit))))
+            : undefined;
         if (hasPluginRoutes) {
             const pathname = new URL(request.url).pathname;
             const claimedByApi = matchRoute(request.method, pathname, api.routes, options?.basePath).kind === 'matched';
@@ -380,7 +385,8 @@ export function mountNext(api: NextApiWithRouter, options?: NextHandlerOptions):
                     pluginExports,
                     undefined,
                     configBodyLimit,
-                    configNestingLimit
+                    configNestingLimit,
+                    readQuery
                 );
             }
         }
@@ -396,7 +402,8 @@ export function mountNext(api: NextApiWithRouter, options?: NextHandlerOptions):
             pluginExports,
             mountedJobs,
             configBodyLimit,
-            configNestingLimit
+            configNestingLimit,
+            readQuery
         );
     };
     return {

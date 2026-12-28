@@ -608,6 +608,46 @@ export const testAdapterFeatures = <Api>(adapter: AdapterUnderTest<Api>): void =
             });
             expect(created.status).toBe(201);
         },
+        'query.methodOverrideLimit': async () => {
+            const headers = {
+                'content-type': 'application/x-www-form-urlencoded',
+                'x-http-method-override': 'GET',
+            };
+            const titleAtLimit = 'a'.repeat(TASK_BODY_LIMIT - 'title='.length);
+            await usingBodyLimit(async (tasks) => {
+                const atLimit = await tasks.request({
+                    method: 'POST',
+                    path: '/tasks',
+                    body: `title=${titleAtLimit}`,
+                    headers,
+                });
+                expect(atLimit.status).toBe(200);
+                expect(atLimit.body).toEqual({
+                    length: titleAtLimit.length,
+                });
+
+                const declared = await tasks.request({
+                    method: 'POST',
+                    path: '/tasks',
+                    body: `title=${titleAtLimit}a`,
+                    headers,
+                });
+                expect(declared.status).toBe(413);
+
+                const chunked = await tasks.request({
+                    method: 'POST',
+                    path: '/tasks',
+                    body: `title=${titleAtLimit}a`,
+                    headers,
+                    chunked: true,
+                });
+                expect(chunked.status).toBe(413);
+                expect(chunked.body).toMatchObject({
+                    status: 413,
+                    detail: `The request body is larger than ${TASK_BODY_LIMIT} bytes.`,
+                });
+            });
+        },
         'query.jsonObject': async () => {
             await createAda();
             await api.request({
