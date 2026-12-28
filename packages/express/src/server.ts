@@ -19,6 +19,7 @@ import {
     JOBS_META,
     BODY_LIMIT_META,
     NESTING_LIMIT_META,
+    METHOD_OVERRIDE_META,
     type JobsMeta,
     pluginRoutesOf,
     pluginExportsOf,
@@ -51,6 +52,7 @@ export type ExpressApi<R extends Routes = Routes> = ApiWithRouter<R> & {
     readonly [JOBS_META]?: unknown;
     readonly [BODY_LIMIT_META]?: unknown;
     readonly [NESTING_LIMIT_META]?: unknown;
+    readonly [METHOD_OVERRIDE_META]?: unknown;
     /**
      * Register every route on an Express app or router.
      */
@@ -435,8 +437,10 @@ export function mountExpress(api: ExpressApi, app: AppLike, options?: ExpressOpt
         }
     };
 
-    mountOverrides(api.routes, api[ROUTER_META] as CoreRouter<Routes, ExpressHandlerContext>);
-    mountOverrides(pluginRoutesOf(api), pluginRouterOf(api) as CoreRouter<Routes, ExpressHandlerContext>);
+    if (api[METHOD_OVERRIDE_META] === true) {
+        mountOverrides(api.routes, api[ROUTER_META] as CoreRouter<Routes, ExpressHandlerContext>);
+        mountOverrides(pluginRoutesOf(api), pluginRouterOf(api) as CoreRouter<Routes, ExpressHandlerContext>);
+    }
     mountLane(api.routes, api[ROUTER_META] as CoreRouter<Routes, ExpressHandlerContext>);
     mountLane(pluginRoutesOf(api), pluginRouterOf(api) as CoreRouter<Routes, ExpressHandlerContext>);
 

@@ -24,6 +24,7 @@ import {
     JOBS_META,
     BODY_LIMIT_META,
     NESTING_LIMIT_META,
+    METHOD_OVERRIDE_META,
     bodyLimitOf,
     type JobsMeta,
     jobRoutes,
@@ -313,6 +314,7 @@ export type NextApiWithRouter = ApiWithRouter & {
     readonly [JOBS_META]?: unknown;
     readonly [BODY_LIMIT_META]?: unknown;
     readonly [NESTING_LIMIT_META]?: unknown;
+    readonly [METHOD_OVERRIDE_META]?: unknown;
 };
 
 export type NextApi<R extends Routes = Routes> = ApiWithRouter<R> & {
@@ -359,11 +361,9 @@ export function mountNext(api: NextApiWithRouter, options?: NextHandlerOptions):
     const hasPluginRoutes = Object.keys(pluginRoutes).length > 0;
 
     const handler = async (incoming: NextRequest) => {
-        const overridden = isMethodOverride(
-            incoming.method,
-            incoming.headers.get(METHOD_OVERRIDE_HEADER),
-            incoming.headers.get('content-type')
-        );
+        const overridden =
+            api[METHOD_OVERRIDE_META] === true &&
+            isMethodOverride(incoming.method, incoming.headers.get(METHOD_OVERRIDE_HEADER), incoming.headers.get('content-type'));
         const request = overridden ? asGetRequest(incoming) : incoming;
         const readQuery = overridden
             ? async (route: RouteDefinition) =>

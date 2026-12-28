@@ -293,6 +293,16 @@ Content-Type: application/x-www-form-urlencoded
 ids=1&ids=2&limit=20
 ```
 
+Turn it on in `defineConfig`, and every GET route answers it:
+
+```ts title="src/kizuna.config.ts"
+export default defineConfig({
+    adapter: expressAdapter(),
+    routes,
+    methodOverride: true,
+});
+```
+
 Kizuna answers it as the GET on that path, with the body read as its query, so the route's `query` schema checks it the same way. Only `GET` is honored, so a form on another site can never turn a POST into a write. A POST without the header still reaches the POST route on that path.
 
 A browser on another origin sends the header only after a CORS preflight, so add `X-HTTP-Method-Override` to the headers your CORS setup allows.

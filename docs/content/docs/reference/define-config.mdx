@@ -46,6 +46,7 @@ kizuna.api.mount(app);
 | `validation`     | How a request is checked: `issueCodes`, the `code` values [`k.issue`](/docs/reference/k-issue) may emit beyond Zod's own.                                                        |
 | `bodyLimit`      | The most bytes a request body may hold, on every route that sets none of its own. 1 MiB when left out. See [Request body size](/docs/routes#request-body-size).                  |
 | `nestingLimit`   | How many levels JSON in a query value or a body may nest, on every route that sets none of its own. 64 when left out. See [JSON nesting depth](/docs/routes#json-nesting-depth). |
+| `methodOverride` | `true` to answer a POST with `X-HTTP-Method-Override: GET` as the GET on that path. See [A query too long for a URL](/docs/routes#a-query-too-long-for-a-url).                   |
 | `jobs`           | Scheduled work, declared with [`k.jobs`](/docs/reference/k-jobs).                                                                                                                |
 | `jobRunner`      | How this deployment runs them: `mode`, `path`, `method`, `transport`, `onError`. See [Jobs](/docs/jobs).                                                                         |
 | `plugins`        | What this API installs beside its own routes, as a list. See [Create a Plugin](/docs/extend/create-plugin).                                                                      |

@@ -18,6 +18,7 @@ import {
     JOBS_META,
     BODY_LIMIT_META,
     NESTING_LIMIT_META,
+    METHOD_OVERRIDE_META,
     bodyLimitOf,
     type JobsMeta,
     pluginRoutesOf,
@@ -47,6 +48,7 @@ export type HonoApi<R extends Routes = Routes> = ApiWithRouter<R> & {
     readonly [JOBS_META]?: unknown;
     readonly [BODY_LIMIT_META]?: unknown;
     readonly [NESTING_LIMIT_META]?: unknown;
+    readonly [METHOD_OVERRIDE_META]?: unknown;
     /**
      * Register every route on a Hono app.
      */
@@ -249,8 +251,10 @@ export function mountHono<E extends Env = Env>(api: HonoApi, app: Hono<E>, optio
         }
     };
 
-    mountOverrides(api.routes, api[ROUTER_META] as CoreRouter<Routes, HonoHandlerContext<Env>>);
-    mountOverrides(pluginRoutesOf(api), pluginRouterOf(api) as CoreRouter<Routes, HonoHandlerContext<Env>>);
+    if (api[METHOD_OVERRIDE_META] === true) {
+        mountOverrides(api.routes, api[ROUTER_META] as CoreRouter<Routes, HonoHandlerContext<Env>>);
+        mountOverrides(pluginRoutesOf(api), pluginRouterOf(api) as CoreRouter<Routes, HonoHandlerContext<Env>>);
+    }
     mountLane(api.routes, api[ROUTER_META] as CoreRouter<Routes, HonoHandlerContext<Env>>);
     mountLane(pluginRoutesOf(api), pluginRouterOf(api) as CoreRouter<Routes, HonoHandlerContext<Env>>);
 
