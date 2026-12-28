@@ -19,6 +19,14 @@ export interface PushNotification {
      * },
      */
     data?: Record<string, string>;
+    /**
+     * The stack an iPhone puts the notification in, together with the others that
+     * have the same id. Android ignores it.
+     *
+     * @example
+     * threadId: `task-${task.id}`,
+     */
+    threadId?: string;
 }
 
 /**

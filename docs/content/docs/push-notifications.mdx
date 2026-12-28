@@ -125,6 +125,23 @@ The app reads `data` from the notification when it's opened: `userInfo` on iPhon
 
 </Steps>
 
+## Group notifications on iPhone
+
+An iPhone stacks the notifications that share a `threadId`. Here each task gets its own stack of comments:
+
+```ts title="src/routes/comments.ts"
+await plugins.pushNotifications.send({
+    device,
+    notification: {
+        title: 'New comment',
+        body: comment.text,
+        threadId: `task-${task.id}`,
+    },
+});
+```
+
+Android ignores `threadId`, because FCM has no field for it.
+
 ## What a send answers
 
 | `status`       | What happened                                   | What to do                                              |

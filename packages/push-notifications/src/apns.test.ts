@@ -176,6 +176,26 @@ describe('APNs sender', () => {
         });
     });
 
+    it('sends the thread id inside aps', async () => {
+        const { sender, sandbox } = await startApple();
+        await sender.send(deviceIn(), {
+            title: 'New comment',
+            body: 'Looks good to me',
+            threadId: 'task-1',
+        });
+
+        expect(JSON.parse(sandbox.received[0]!.body)).toEqual({
+            aps: {
+                alert: {
+                    title: 'New comment',
+                    body: 'Looks good to me',
+                },
+                sound: 'default',
+                'thread-id': 'task-1',
+            },
+        });
+    });
+
     it('keeps aps when the data has a key of that name', async () => {
         const { sender, sandbox } = await startApple();
         await sender.send(deviceIn(), {
