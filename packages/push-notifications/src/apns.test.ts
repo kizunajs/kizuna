@@ -545,3 +545,44 @@ describe('APNs sender', () => {
         expect(sandbox.sessions.size + production.sessions.size).toBe(0);
     });
 });
+
+describe('APNs sender after a quiet minute', () => {
+    it('keeps a connection Apple answered on within the last minute', async () => {
+        const { sender, sandbox, advance } = await startApple();
+        await sender.send(deviceIn(), notification);
+        advance(minutes(1) - 1);
+        await sender.send(deviceIn(), notification);
+
+        expect(sandbox.connections()).toBe(1);
+    });
+
+    it('sends on a new connection once Apple has not answered on the old one for a minute', async () => {
+        const { sender, sandbox, advance } = await startApple();
+        await sender.send(deviceIn(), notification);
+        advance(minutes(1));
+
+        expect(await sender.send(deviceIn(), notification)).toEqual({
+            status: 'sent',
+            id: 'default-id',
+        });
+        expect(sandbox.received).toHaveLength(2);
+        expect(sandbox.connections()).toBe(2);
+    });
+
+    it('opens one new connection for sends that start together', async () => {
+        const { sender, sandbox, advance } = await startApple();
+        await sender.send(deviceIn(), notification);
+        advance(minutes(10));
+        await Promise.all(
+            Array.from(
+                {
+                    length: 5,
+                },
+                () => sender.send(deviceIn(), notification)
+            )
+        );
+
+        expect(sandbox.received).toHaveLength(6);
+        expect(sandbox.connections()).toBe(2);
+    });
+});
